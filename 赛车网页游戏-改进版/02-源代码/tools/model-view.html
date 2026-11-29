@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>车模检视器（开发工具，不属于游戏本体）</title>
+<script type="importmap">
+{ "imports": { "three": "../vendor/three.module.js" } }
+</script>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1110; overflow: hidden; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { carById } from '../src/cars.js';
+import { buildCarModel } from '../src/car.js';
+
+const carId = new URLSearchParams(location.search).get('car') || 'laferrari';
+const car = carById(carId);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1110);
+// 与游戏内一致的光照，保证评估的是玩家实际看到的观感
+scene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+sun.position.set(-60, 120, 45);
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 48),
+  new THREE.MeshLambertMaterial({ color: 0x1d2622 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.001;
+scene.add(ground);
+
+const model = buildCarModel(car.color, car.accent, car.type, car.id, car.variant);
+scene.add(model);
+
+const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 200);
+const target = new THREE.Vector3(0, 0.75, 0);
+
+// 车头朝 +x。视角用"方位角(绕 Y)+仰角"表达，便于和参考图对齐
+const VIEWS = {
+  front34: { az: 40, el: 14, dist: 12 },
+  front: { az: 0, el: 4, dist: 11 },
+  side: { az: 90, el: 4, dist: 12.5 },
+  rear34: { az: 145, el: 14, dist: 12 },
+  rear: { az: 180, el: 6, dist: 11 },
+  top: { az: 90, el: 82, dist: 11 },
+};
+
+function setView(name, distScale = 1) {
+  const v = VIEWS[name] || VIEWS.front34;
+  const az = (v.az * Math.PI) / 180;
+  const el = (v.el * Math.PI) / 180;
+  const d = v.dist * distScale;
+  camera.position.set(
+    target.x + Math.cos(el) * Math.cos(az) * d,
+    target.y + Math.sin(el) * d,
+    target.z + Math.cos(el) * Math.sin(az) * d
+  );
+  camera.lookAt(target);
+  camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+}
+
+window.__mv = {
+  setView,
+  car,
+  scene,
+  model,
+  render: () => renderer.render(scene, camera),
+  countMeshes() {
+    let n = 0;
+    model.traverse((o) => { if (o.isMesh) n++; });
+    return n;
+  },
+  setSpin(deg) {
+    model.rotation.y = (deg * Math.PI) / 180;
+    renderer.render(scene, camera);
+  },
+};
+
+setView('front34');
+window.__mvReady = true;
+</script>
+</body>
+</html>

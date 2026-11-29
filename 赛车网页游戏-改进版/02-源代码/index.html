@@ -1,0 +1,1378 @@
+﻿﻿﻿﻿﻿﻿﻿﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>STADIUM GP · 2D 俯视角赛车</title>
+<style>
+  :root {
+    --cyan: #35e0ff;
+    --red: #ff4d5e;
+    --panel: rgba(9, 16, 20, 0.72);
+    --line: rgba(120, 200, 220, 0.18);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0b1110; color: #e9f3f7;
+    font-family: "Bahnschrift", "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  #game { position: absolute; inset: 0; }
+  #canvas-host { position: absolute; inset: 0; }
+  canvas { display: block; }
+
+  #ui { position: absolute; inset: 0; pointer-events: none; }
+
+  /* ---------- 顶部信息栏 ---------- */
+  .hud-top {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 26px;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 3px 16px rgba(0, 0, 0, 0.55);
+    white-space: nowrap;
+  }
+  .brand {
+    font-size: 15px; font-weight: 800; letter-spacing: 2px; color: #cfe9f2;
+    padding-right: 18px; border-right: 1px solid var(--line);
+  }
+  .brand span { color: var(--cyan); }
+  .brand em {
+    display: block; margin-top: 4px; font-style: normal;
+    font-size: 10px; font-weight: 500; letter-spacing: 0.5px; color: #c6dde5;
+  }
+  .stats { display: flex; align-items: center; gap: 24px; }
+  .stat { display: flex; flex-direction: column; gap: 3px; min-width: 64px; }
+  .stat label {
+    font-size: 10px; letter-spacing: 2px; color: #cfe4ec; text-transform: uppercase;
+  }
+  .stat b {
+    font-size: 22px; font-weight: 700; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: #ffffff;
+  }
+  .stat b span { font-size: 12px; color: #b9d2db; font-weight: 500; margin-left: 2px; }
+  .stat.gates { min-width: 74px; }
+  .dots { display: flex; gap: 6px; margin-top: 6px; }
+  .dots i {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.13);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
+  }
+  .dots i.on {
+    background: var(--cyan); border-color: var(--cyan);
+    box-shadow: 0 0 10px rgba(53, 224, 255, 0.75);
+  }
+  .speedo {
+    display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+    padding-left: 20px; border-left: 1px solid var(--line);
+    min-width: 96px;
+  }
+  .speedo .sp-line { display: flex; align-items: baseline; gap: 5px; }
+  .speedo .surface {
+    font-style: normal; font-family: inherit; font-size: 10px; letter-spacing: 2px;
+    margin-top: 3px; line-height: 1; opacity: 0; transition: opacity .15s;
+  }
+  .speedo .surface.show { opacity: 1; }
+  .speedo .surface.sand { color: #f5c451; }
+  .speedo .surface.grass { color: #7fe08a; }
+  .speedo b {
+    font-size: 30px; font-weight: 800; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--cyan);
+  }
+  .speedo span { font-size: 11px; letter-spacing: 1px; color: #cfe4ec; }
+
+  /* ---------- 中央提示 ---------- */
+  .msg {
+    position: absolute; top: 21%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 96px; font-weight: 800; letter-spacing: 4px;
+    color: #ffffff; opacity: 0;
+    text-shadow: 0 0 28px rgba(53, 224, 255, 0.65), 0 10px 40px rgba(0, 0, 0, 0.6);
+    pointer-events: none;
+  }
+  .msg.show { animation: msgPop 900ms cubic-bezier(0.2, 0.9, 0.25, 1) forwards; }
+  @keyframes msgPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+    18% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    72% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+  }
+
+  .toast {
+    position: absolute; top: 106px; left: 50%; transform: translateX(-50%);
+    padding: 8px 18px; border-radius: 999px;
+    background: rgba(10, 20, 24, 0.78);
+    border: 1px solid var(--line);
+    font-size: 13px; letter-spacing: 1px; color: #cfe9f2;
+    opacity: 0; transition: opacity 0.25s, transform 0.25s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+
+  .wrong {
+    position: absolute; top: 31%; left: 50%; transform: translateX(-50%);
+    padding: 8px 20px; border-radius: 10px;
+    background: rgba(120, 22, 22, 0.65); border: 1px solid rgba(255, 90, 90, 0.6);
+    color: #ffd7d7; font-size: 15px; letter-spacing: 3px;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .wrong.show { opacity: 1; animation: wrongBlink 700ms infinite; }
+  @keyframes wrongBlink { 50% { opacity: 0.45; } }
+
+  .hint {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 1px; color: rgba(214, 234, 242, 0.6);
+    padding: 9px 20px; border-radius: 999px;
+    background: rgba(9, 16, 20, 0.5);
+    border: 1px solid rgba(120, 200, 220, 0.1);
+  }
+  .hint kbd {
+    font-family: inherit; color: #e9f3f7; font-weight: 700;
+    background: rgba(255, 255, 255, 0.09); border-radius: 5px;
+    padding: 1px 7px; margin: 0 2px;
+  }
+  .hint.two {
+    bottom: 6px; font-size: 10px; padding: 6px 10px;
+    max-width: 92vw; white-space: normal; text-align: center; line-height: 1.7;
+  }
+  .hint.hidden { display: none; }
+
+  /* ---------- 双人分屏：各自的操作说明贴在本方画面右上角 ---------- */
+  .ctrl-hint {
+    position: absolute; top: 14px; right: 14px;
+    display: none; max-width: 300px;
+    padding: 7px 10px;
+    background: rgba(9, 16, 20, 0.6);
+    border: 1px solid rgba(120, 200, 220, 0.16);
+    border-radius: 10px;
+    font-size: 10px; line-height: 1.9; letter-spacing: 0.5px;
+    color: rgba(214, 234, 242, 0.82);
+    text-align: left; white-space: nowrap;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .ctrl-hint.show { display: block; }
+  .ctrl-hint.p2 { top: calc(50% + 14px); }
+  .ctrl-hint .ctrl-title {
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 3px; font-size: 10px; font-weight: 700;
+    letter-spacing: 1px; color: #e9f3f7;
+  }
+  .ctrl-hint kbd {
+    display: inline-block; min-width: 15px; padding: 0 4px; margin: 0 1px;
+    font-family: inherit; font-size: 9px; font-weight: 700; text-align: center;
+    line-height: 14px; color: #e9f3f7; border-radius: 4px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .ctrl-hint .ptag { display: inline-block; margin-right: 0; }
+
+  /* ---------- 圈速提示：顶部时间下方，小尺寸，不再挡在相机正中心 ---------- */
+  .lap-split {
+    position: absolute; top: 76px; left: 50%;
+    transform: translate(-50%, -4px);
+    padding: 5px 16px; border-radius: 999px;
+    background: rgba(9, 16, 20, 0.66);
+    border: 1px solid rgba(120, 200, 220, 0.22);
+    font-size: 13px; letter-spacing: 1px; color: #cfe9f2;
+    white-space: nowrap; pointer-events: none;
+    opacity: 0; transition: opacity 0.22s, transform 0.22s;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+  .lap-split b {
+    margin-left: 8px; font-size: 16px; font-weight: 800;
+    color: var(--cyan); font-variant-numeric: tabular-nums;
+  }
+  .lap-split.show { opacity: 1; transform: translate(-50%, 0); }
+  .lap-split.p2 { top: calc(50% + 76px); }
+  .lap-split.p2 b { color: #8fc2ff; }
+
+  /* ---------- 触控驾驶（手机 / 平板） ---------- */
+  html, body { overscroll-behavior: none; }
+  #canvas-host { touch-action: none; }
+  body.touch-ui .hint { display: none; }
+  #touch-controls {
+    position: absolute; inset: 0; z-index: 15;
+    display: none; pointer-events: none;
+    /* 触控按钮尺寸：按视口短边自适应，横屏手机上也能留出足够视野 */
+    --steer: clamp(64px, 12vmin, 96px);
+    --gas: clamp(86px, 17vmin, 120px);
+    --brake: clamp(70px, 13.5vmin, 96px);
+    --hand: clamp(60px, 11.5vmin, 84px);
+    --nitro: clamp(52px, 9.5vmin, 70px);
+    --reset: clamp(40px, 7.5vmin, 54px);
+    --tr: calc(16px + env(safe-area-inset-right, 0px));
+    --br: calc(18px + env(safe-area-inset-bottom, 0px));
+    --tl: calc(14px + env(safe-area-inset-left, 0px));
+  }
+  body.touch-ui #touch-controls.show { display: block; }
+  .touch-btn {
+    position: absolute;
+    pointer-events: auto; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit; font-size: 15px; font-weight: 800; letter-spacing: 1px;
+    color: #d7f4ff; background: rgba(9, 16, 20, 0.55);
+    border: 1px solid rgba(120, 200, 220, 0.42);
+    border-radius: 24%;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+    transition: background 0.08s, transform 0.08s, border-color 0.08s;
+  }
+  .touch-btn.pressed {
+    background: rgba(53, 224, 255, 0.35); border-color: rgba(53, 224, 255, 0.95);
+    color: #041418; transform: scale(0.95);
+  }
+
+  /* 左下：左右方向键 */
+  .touch-steer {
+    position: absolute; left: var(--tl); bottom: var(--br);
+    display: flex; gap: clamp(12px, 3vmin, 26px); align-items: flex-end;
+    pointer-events: none;
+  }
+  .touch-btn.steer {
+    position: static;
+    width: var(--steer); height: var(--steer);
+    font-size: clamp(24px, 4.6vmin, 36px); line-height: 1;
+  }
+
+  /* 右下：油门（圆形，最大） */
+  .touch-btn.touch-gas {
+    right: var(--tr); bottom: var(--br);
+    width: var(--gas); height: var(--gas); border-radius: 50%;
+    font-size: clamp(15px, 2.4vmin, 19px);
+    background: rgba(53, 224, 255, 0.16); border-color: rgba(53, 224, 255, 0.58);
+  }
+  /* 油门左侧：刹车（正方形） */
+  .touch-btn.touch-brake {
+    right: calc(var(--tr) + var(--gas) + 14px);
+    bottom: calc(var(--br) + 4px);
+    width: var(--brake); height: var(--brake);
+    font-size: clamp(14px, 2.2vmin, 18px);
+    border-radius: 20%;
+    color: #ffb3bb; border-color: rgba(255, 77, 94, 0.55);
+  }
+  .touch-btn.touch-brake.pressed { background: rgba(255, 77, 94, 0.4); color: #1a0306; }
+  /* 刹车正上方：手刹 */
+  .touch-btn.touch-hand {
+    right: calc(var(--tr) + var(--gas) + 14px);
+    bottom: calc(var(--br) + var(--brake) + 26px);
+    width: var(--hand); height: var(--hand);
+    font-size: clamp(13px, 2vmin, 16px);
+    border-radius: 20%;
+    color: #ffd166; border-color: rgba(255, 209, 102, 0.55);
+  }
+  .touch-btn.touch-hand.pressed { background: rgba(255, 209, 102, 0.4); color: #1a1203; }
+  /* 手刹左侧：氮气 / 电量 */
+  .touch-btn.touch-nitro {
+    right: calc(var(--tr) + var(--gas) + 14px + var(--brake) + 12px);
+    bottom: calc(var(--br) + var(--brake) + 26px + (var(--hand) - var(--nitro)) / 2);
+    width: var(--nitro); height: var(--nitro); border-radius: 50%;
+    font-size: clamp(12px, 1.9vmin, 15px);
+    color: #9fffdc; border-color: rgba(111, 240, 192, 0.6);
+  }
+  .touch-btn.touch-nitro.pressed { background: rgba(111, 240, 192, 0.42); color: #041418; }
+  /* 左上：重置到赛道（放在小地图右侧，不遮挡 HUD） */
+  .touch-btn.touch-reset {
+    left: calc(var(--tl) + 150px);
+    top: calc(env(safe-area-inset-top, 0px) + 96px);
+    width: var(--reset); height: var(--reset); border-radius: 50%;
+    font-size: clamp(18px, 3vmin, 24px);
+    color: #cfe8f2;
+  }
+
+  /* 竖屏优先提示：手机横屏才有足够视野 */
+  #rotate-hint {
+    position: absolute; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; flex-direction: column; gap: 12px;
+    background: #0b1110; color: #9fd8ff; letter-spacing: 2px; text-align: center;
+  }
+  #rotate-hint b { font-size: 24px; letter-spacing: 5px; color: #e9f3f7; }
+  #rotate-hint span { font-size: 12px; color: #7fa3b0; letter-spacing: 1px; }
+  @media (orientation: portrait) {
+    body.touch-ui #rotate-hint { display: flex; }
+  }
+
+  /* ---------- 暂停 ---------- */
+  .pause {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 9, 11, 0.45); backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    opacity: 1; transition: opacity 0.2s;
+    pointer-events: auto;
+  }
+  .pause.hidden { opacity: 0; visibility: hidden; }
+  .pause-card {
+    width: min(72vw, 320px); padding: 26px 28px;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.96), rgba(9, 15, 18, 0.98));
+    border: 1px solid rgba(120, 200, 220, 0.22);
+    border-radius: 20px; text-align: center;
+    box-shadow: 0 26px 70px rgba(0, 0, 0, 0.6);
+  }
+  .pause-card .title {
+    font-size: 34px; font-weight: 800; letter-spacing: 6px; color: #f4fbff;
+  }
+  .pause-card .tip {
+    margin-top: 10px; font-size: 13px; letter-spacing: 2px; color: #8fb3c0;
+  }
+  .pause-card .tip kbd {
+    font-family: inherit; color: #e9f3f7; font-weight: 700;
+    background: rgba(255, 255, 255, 0.1); border-radius: 5px;
+    padding: 1px 8px; margin: 0 2px;
+  }
+
+  /* ---------- 小地图 ---------- */
+  .minimap {
+    position: absolute; left: 20px; top: 20px;
+    padding: 6px; line-height: 0;
+    background: rgba(9, 16, 20, 0.3);
+    border: 1px solid rgba(120, 200, 220, 0.16);
+    border-radius: 12px;
+    opacity: 0.6;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+  .minimap canvas { display: block; width: 140px; height: 98px; }
+  /* P2 的小地图贴在自己那半屏（下半屏）的左上角；单人模式隐藏 */
+  .minimap-p2 { top: calc(50% + 14px); display: none; }
+  #ui.two .minimap-p2 { display: block; }
+  .minimap.hidden { display: none; }
+
+  .wrong.lock {
+    top: 38%;
+    background: rgba(150, 100, 20, 0.35);
+    border-color: rgba(255, 190, 80, 0.7);
+    color: #ffe3a3;
+  }
+
+  /* ---------- 选车 ---------- */
+  .garage-panel {
+    width: min(96vw, 1040px);
+    max-height: calc(100vh - 40px);
+    display: flex; flex-direction: column;
+  }
+  .garage-panel .select-head { flex: 0 0 auto; margin-bottom: 14px; }
+  .garage-grid {
+    display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px;
+    align-items: stretch; flex: 1 1 auto; min-height: 0;
+  }
+  .garage-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+  .garage-right { min-width: 0; min-height: 0; overflow-y: auto; padding-right: 4px; }
+  /* 竖屏 / 窄窗口下：详情默认收起，选中车辆后才弹出 */
+  .detail-back { display: none; }
+  #garage-solo.hidden, .car-list.hidden { display: none; }
+  .car-preview {
+    height: 148px; margin: 4px 0 2px; border-radius: 12px; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 72%, rgba(53, 224, 255, 0.12), rgba(9, 15, 18, 0) 72%);
+    border: 1px solid rgba(120, 200, 220, 0.12);
+  }
+  .car-preview canvas { display: block; width: 100%; height: 100%; }
+  .car-list {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; align-content: start;
+    flex: 1 1 auto; min-height: 170px; overflow-y: auto; padding-right: 4px;
+  }
+  .car-item {
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.9), rgba(9, 15, 18, 0.95));
+    border: 1px solid rgba(120, 200, 220, 0.14);
+    color: inherit; font-family: inherit;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .car-item:hover { border-color: rgba(53, 224, 255, 0.45); }
+  .car-item.taken { opacity: 0.45; }
+  .car-item.active {
+    border-color: rgba(53, 224, 255, 0.85);
+    background: rgba(26, 54, 63, 0.85);
+    box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.35);
+  }
+  .car-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .car-item { position: relative; }
+  /* 侧视剪影：让"这是一台什么车"在列表里就可见，不必选中看 3D 预览 */
+  .car-item .car-sil { flex: 0 0 auto; width: 52px; height: 20px; opacity: 0.95; }
+  .car-item .car-sil svg { display: block; width: 100%; height: 100%; }
+  /* 车型标签：右上角小胶囊，不挤压车名与参数 */
+  .car-item .car-type-badge {
+    position: absolute; top: 5px; right: 8px;
+    font-size: 8px; letter-spacing: 1px; line-height: 1.4;
+    padding: 1px 5px; border-radius: 5px;
+    color: #9fd4e4; background: rgba(53, 224, 255, 0.1);
+    border: 1px solid rgba(53, 224, 255, 0.18);
+    pointer-events: none; white-space: nowrap;
+  }
+  .car-item .meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  .car-item .meta b { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .car-item .meta span { font-size: 10px; color: #7fa3b0; }
+  .car-detail {
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.92), rgba(9, 15, 18, 0.97));
+    border: 1px solid rgba(120, 200, 220, 0.2); border-radius: 18px;
+    padding: 16px; display: flex; flex-direction: column;
+  }
+  .car-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .car-name { font-size: 19px; font-weight: 800; }
+  .car-brand { font-size: 10px; letter-spacing: 2px; color: #7fa3b0; text-transform: uppercase; }
+  .radar { margin: 2px auto 0; width: 100%; max-width: 290px; }
+  .radar svg { display: block; width: 100%; height: auto; }
+  .car-metrics { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 14px; }
+  .car-metrics div {
+    display: flex; justify-content: space-between; font-size: 12px; color: #9fc0cc;
+    padding: 5px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+  }
+  .car-metrics b { color: #e9f3f7; font-variant-numeric: tabular-nums; }
+  #car-confirm {
+    margin-top: auto; width: 100%; padding: 12px 0; border: none; border-radius: 12px;
+    font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 2px;
+    color: #041418; cursor: pointer;
+    background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+    /* 详情面板可能高于可视区（矮窗口），确认键吸附在滚动区底部，始终可点 */
+    position: sticky; bottom: 0; z-index: 2;
+    box-shadow: 0 -12px 20px rgba(9, 15, 18, 0.92);
+  }
+  .mode-row { display: flex; gap: 8px; margin-top: 8px; }
+  .mode-btn {
+    flex: 1; padding: 9px 0; border-radius: 10px; cursor: pointer;
+    font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    color: #9fc0cc; background: transparent; border: 1px solid rgba(120, 200, 220, 0.22);
+  }
+  .mode-btn.active {
+    color: #03191d; border-color: transparent;
+    background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+  }
+  .mode-note {
+    margin-top: 8px; font-size: 10px; line-height: 1.6; color: #7fa3b0;
+  }
+  .mode-note b { color: #cfe9f2; }
+  .garage-modes { width: 100%; margin: 0; }
+  .garage-panel .mode-note { text-align: left; margin: 0; }
+  .drive-mode-picker {
+    margin: 2px 0 8px; padding: 7px 10px; border-radius: 10px;
+    background: rgba(53, 224, 255, 0.05); border: 1px solid rgba(120, 200, 220, 0.16);
+  }
+  .drive-mode-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 10px; color: #9fc0cc; }
+  .drive-mode-recommend { color: #6ff0c0; font-weight: 700; }
+  .drive-mode-buttons { display: flex; gap: 6px; margin-top: 6px; }
+  .drive-mode-btn {
+    flex: 1; padding: 5px 4px; border-radius: 7px; cursor: pointer; font-family: inherit;
+    font-size: 11px; font-weight: 700; color: #9fc0cc; background: transparent;
+    border: 1px solid rgba(120, 200, 220, 0.24);
+  }
+  .drive-mode-btn.active { color: #03191d; border-color: transparent; background: linear-gradient(90deg, #35e0ff, #6ff0c0); }
+  .drive-mode-desc { margin-top: 5px; font-size: 9px; line-height: 1.45; color: #7fa3b0; }
+  /* 单人详情面板纵向空间紧张：跑法区紧跟车模，五维图略微收窄 */
+  #drive-mode-solo { margin: 6px 0 4px; }
+  #garage-solo .radar { max-width: 246px; }
+  .duo-card .drive-mode-picker { margin: 8px 0 0; padding: 8px; }
+  .duo-card .drive-mode-desc { font-size: 9px; }
+
+  /* 双人：两套独立五维面板 */
+  .garage-duo { display: flex; flex-direction: column; gap: 12px; }
+  .garage-duo.hidden { display: none; }
+  .duo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .duo-card { cursor: pointer; padding: 12px; }
+  .duo-card.active {
+    border-color: rgba(53, 224, 255, 0.85);
+    box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.3), 0 0 26px rgba(53, 224, 255, 0.12);
+  }
+  .duo-card .car-name { font-size: 16px; }
+  .duo-card .radar { max-width: 205px; }
+  .duo-card .car-metrics { margin: 4px 0 0; }
+  .duo-card .car-metrics div { padding: 4px 8px; font-size: 11px; }
+  .duo-hint { text-align: center; font-size: 10px; color: #7fa3b0; letter-spacing: 1px; }
+  .duo-list { grid-template-columns: repeat(2, 1fr); }
+  .duo-list .car-item { padding: 8px 10px; }
+  .duo-list .car-item .car-sil { width: 40px; height: 16px; }
+  .duo-list .car-item .car-type-badge { font-size: 7px; padding: 0 4px; }
+  .duo-list .car-item .meta b { font-size: 11px; }
+  .duo-list .car-item .meta span { font-size: 9px; }
+  #car-confirm-duo {
+    width: 100%; padding: 12px 0; border: none; border-radius: 12px;
+    font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 2px;
+    color: #041418; cursor: pointer;
+    background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+  }
+
+  /* ---------- 双人分屏 ---------- */
+  .hud-top.hidden { display: none; }
+  #hud2 { top: calc(50% + 14px); }
+  .split-hud { position: absolute; inset: 0; pointer-events: none; }
+  .split-hud.hidden { display: none; }
+  .split-line {
+    position: absolute; left: 0; right: 0; top: 50%; height: 2px;
+    background: rgba(53, 224, 255, 0.4);
+    box-shadow: 0 0 14px rgba(53, 224, 255, 0.4);
+  }
+  .ptag {
+    display: none; margin-right: 7px; padding: 1px 6px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; letter-spacing: 1px; vertical-align: middle;
+    color: #ff9aa4; background: rgba(255, 90, 110, 0.16);
+    border: 1px solid rgba(255, 120, 140, 0.4);
+  }
+  .ptag.p2 {
+    color: #9ccaff; background: rgba(80, 160, 255, 0.16);
+    border-color: rgba(120, 180, 255, 0.4);
+  }
+  #ui.two .ptag { display: inline-block; }
+
+  .panel-actions { display: flex; justify-content: center; gap: 12px; margin-top: 16px; flex: 0 0 auto; }
+  .panel-actions button {
+    padding: 11px 22px; border-radius: 10px; border: none; cursor: pointer;
+    font-family: inherit; font-size: 13px; font-weight: 700; letter-spacing: 1px;
+    color: #041418; background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+  }
+  .panel-actions button.ghost {
+    background: transparent; border: 1px solid rgba(120, 200, 220, 0.3); color: #cfe9f2;
+  }
+
+  /* ---------- AI 生成赛道 ---------- */
+  .gen-list {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px;
+    align-content: start;
+  }
+  .gen-card {
+    padding: 8px; border-radius: 12px; text-align: left; cursor: pointer;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.9), rgba(9, 15, 18, 0.95));
+    border: 1px solid rgba(120, 200, 220, 0.14); color: inherit; font-family: inherit;
+  }
+  .gen-card:hover { border-color: rgba(53, 224, 255, 0.5); }
+  .gen-card .thumb { padding: 2px; }
+  .gen-card .gname {
+    margin-top: 5px; font-size: 11px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .gen-card .gsub {
+    font-size: 9px; color: #7fa3b0; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ---------- 自绘赛道 ---------- */
+  #editor-status.warn { color: #ffd166; letter-spacing: 1px; }
+  #editor-canvas {
+    display: block; margin: 0 auto;
+    width: 100%;
+    /* 保持 1000:640 比例，同时保证整体不超出屏幕高度 */
+    max-width: calc((100vh - 260px) * 1.5625);
+    height: auto;
+    border-radius: 14px; border: 1px solid rgba(120, 200, 220, 0.2);
+    cursor: crosshair; touch-action: none;
+  }
+
+  /* ---------- 撞击闪光 ---------- */
+  #flash {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 130px 10px rgba(255, 60, 70, 0.85);
+  }
+  #flash.hit { animation: hitFlash 340ms ease-out; }
+  @keyframes hitFlash {
+    0% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* ---------- 结算面板 ---------- */
+  .result {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 9, 11, 0.55); backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    opacity: 1; transition: opacity 0.25s;
+    pointer-events: auto;
+  }
+  .result.hidden { opacity: 0; pointer-events: none; }
+  .card {
+    width: min(86vw, 400px); padding: 30px 30px 26px;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.96), rgba(9, 15, 18, 0.98));
+    border: 1px solid rgba(120, 200, 220, 0.22);
+    border-radius: 22px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    text-align: center;
+  }
+  .card .rk {
+    font-size: 46px; font-weight: 800; letter-spacing: 2px;
+    background: linear-gradient(90deg, #35e0ff, #9df7c7);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .card .sub { margin-top: 6px; font-size: 13px; letter-spacing: 3px; color: #7fa3b0; }
+  .rows { margin: 22px 0 24px; display: flex; flex-direction: column; gap: 10px; }
+  .rows div {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(255, 255, 255, 0.045);
+  }
+  .rows span { font-size: 13px; color: #8fb3c0; letter-spacing: 1px; }
+  .rows b { font-size: 19px; font-variant-numeric: tabular-nums; color: #f4fbff; }
+  .card button {
+    width: 100%; padding: 13px 0; border: none; border-radius: 12px;
+    font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px;
+    color: #041418; cursor: pointer;
+    background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+    transition: transform 0.15s, box-shadow 0.15s;
+    box-shadow: 0 10px 26px rgba(53, 224, 255, 0.28);
+  }
+  .card button:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(53, 224, 255, 0.42); }
+  .card button:active { transform: translateY(1px); }
+  .card button.ghost {
+    margin-top: 10px;
+    background: transparent;
+    color: #cfe9f2;
+    border: 1px solid rgba(120, 200, 220, 0.28);
+    box-shadow: none;
+    font-weight: 600;
+  }
+  .card button.ghost:hover { box-shadow: none; border-color: rgba(53, 224, 255, 0.6); }
+
+  /* ---------- 赛道选择 ---------- */
+  .select {
+    position: absolute; inset: 0; z-index: 20;
+    display: flex;
+    background: radial-gradient(circle at 50% 38%, rgba(13, 28, 33, 0.82), rgba(4, 9, 11, 0.95));
+    backdrop-filter: blur(9px);
+    -webkit-backdrop-filter: blur(9px);
+    pointer-events: auto;
+    padding: 16px;
+    overflow: auto;
+  }
+  .select.hidden { display: none; }
+  /* margin:auto 让面板在空间足够时居中，空间不足时也不会被裁掉顶部 */
+  .select-panel {
+    width: min(96vw, 1000px);
+    margin: auto;
+    max-height: calc(100vh - 32px);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .select-head { text-align: center; margin-bottom: 20px; flex: 0 0 auto; }
+  .select-head .title {
+    font-size: clamp(22px, 3.4vh, 34px); font-weight: 800; letter-spacing: 10px; color: #f4fbff;
+  }
+  .select-head .sub {
+    margin-top: 8px; font-size: 11px; letter-spacing: 4px; color: #7fa3b0;
+  }
+  .track-opts, .editor-opts {
+    display: flex; align-items: center; justify-content: center; gap: 16px;
+    flex-wrap: wrap; margin-bottom: 14px; font-size: 12px; color: #9fc0cc;
+    flex: 0 0 auto;
+  }
+  .editor-opts { margin: -6px 0 10px; }
+  .track-opts label, .editor-opts label { display: flex; align-items: center; gap: 5px; }
+  .track-opts select, .editor-opts select {
+    padding: 5px 8px; border-radius: 6px; font-family: inherit; font-size: 12px;
+    background: rgba(0, 0, 0, 0.35); color: #e9f3f7;
+    border: 1px solid rgba(120, 200, 220, 0.3);
+  }
+  .track-list {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+    flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px;
+    align-content: start;
+    scrollbar-width: thin; scrollbar-color: rgba(53, 224, 255, 0.45) transparent;
+  }
+  /* 9 条赛道需要滚动；显式给滚动条上色，避免玩家以为只有首屏那几张 */
+  .track-list::-webkit-scrollbar { width: 8px; }
+  .track-list::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 4px; }
+  .track-list::-webkit-scrollbar-thumb {
+    background: rgba(53, 224, 255, 0.4); border-radius: 4px;
+  }
+  .track-list::-webkit-scrollbar-thumb:hover { background: rgba(53, 224, 255, 0.65); }
+  .track-card {
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 16px; border-radius: 18px; text-align: left;
+    font-family: inherit; color: inherit; cursor: pointer;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.92), rgba(9, 15, 18, 0.97));
+    border: 1px solid rgba(120, 200, 220, 0.16);
+    transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+    position: relative;
+  }
+  .track-card:hover {
+    transform: translateY(-3px);
+    border-color: rgba(53, 224, 255, 0.55);
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+  }
+  .thumb {
+    background: rgba(6, 14, 17, 0.75);
+    border: 1px solid rgba(120, 200, 220, 0.1);
+    border-radius: 12px; padding: 6px;
+  }
+  .thumb svg { display: block; width: 100%; height: auto; }
+  .thumb.special {
+    display: flex; align-items: center; justify-content: center;
+    height: 98px; border: 1px dashed rgba(120, 200, 220, 0.32);
+    color: #8fd8ff; font-size: 13px; font-weight: 800; letter-spacing: 2px;
+  }
+  .tname { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
+  .tsub { margin-top: 5px; font-size: 12px; color: #7fa3b0; line-height: 1.5; }
+  .tmeta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 11px; color: #8fb3c0; }
+  .t-diff {
+    font-size: 11px; letter-spacing: 2px; color: #f5c451; margin-top: 2px;
+  }
+  .t-width { color: #9fd4e4; }
+  .tkey {
+    position: absolute; top: 12px; right: 14px;
+    width: 22px; height: 22px; border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #8fb3c0;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+
+  /* ---------- 大厅顶栏 / 金币 ---------- */
+  .garage-top {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    flex: 0 0 auto;
+  }
+  .coin-chip {
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    border-radius: 999px; font-size: 12px; color: #ffe7a8;
+    background: rgba(255, 200, 80, 0.12); border: 1px solid rgba(255, 200, 80, 0.35);
+  }
+  .coin-chip b { color: #ffd166; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .mini-btn {
+    padding: 7px 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(120, 200, 220, 0.3); background: transparent;
+    color: #cfe9f2; font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+  }
+  .mini-btn:hover { border-color: rgba(53, 224, 255, 0.7); color: #fff; }
+  .car-item.locked { opacity: 0.45; }
+  .car-item .lock { margin-left: auto; font-size: 10px; color: #ffd166; white-space: nowrap; }
+
+  /* ---------- 暂停菜单 ---------- */
+  .pause-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .pause-actions button {
+    padding: 12px 0; border-radius: 10px; border: none; cursor: pointer;
+    font-family: inherit; font-size: 14px; font-weight: 700; letter-spacing: 1px;
+    color: #041418; background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+  }
+  .pause-actions button.ghost {
+    background: transparent; border: 1px solid rgba(120, 200, 220, 0.3); color: #cfe9f2;
+  }
+  .pause-actions button.sel {
+    outline: 2px solid rgba(53, 224, 255, 0.9);
+    outline-offset: 3px;
+    box-shadow: 0 0 22px rgba(53, 224, 255, 0.45);
+    color: #ffffff;
+  }
+  .pause-actions button.ghost.sel {
+    background: rgba(53, 224, 255, 0.14);
+    border-color: rgba(53, 224, 255, 0.9);
+  }
+  .pause-tip { margin-top: 14px; font-size: 11px; letter-spacing: 1px; color: #8fb3c0; }
+  .pause-tip kbd {
+    font-family: inherit; color: #e9f3f7; font-weight: 700;
+    background: rgba(255, 255, 255, 0.1); border-radius: 5px;
+    padding: 1px 7px; margin: 0 2px;
+  }
+
+  /* ---------- 设置 ---------- */
+  .settings-panel { width: min(96vw, 720px); overflow-y: auto; }
+  .set-row {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 10px;
+    padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04);
+    font-size: 13px; color: #cfe9f2; flex: 0 0 auto;
+  }
+  .set-row span { width: 150px; color: #9fc0cc; }
+  .set-row input[type=range] { flex: 1; accent-color: #35e0ff; }
+  .set-row b { width: 52px; text-align: right; color: #8fe0ff; font-variant-numeric: tabular-nums; }
+  .set-sub { margin: 16px 0 8px; font-size: 11px; letter-spacing: 2px; color: #7fa3b0; text-align: center; flex: 0 0 auto; }
+  .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .key-row {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    border-radius: 8px; background: rgba(255, 255, 255, 0.04);
+    font-size: 12px; color: #9fc0cc;
+  }
+  .key-row span { flex: 1; }
+  .key-btn {
+    min-width: 64px; padding: 5px 8px; border-radius: 6px; cursor: pointer;
+    border: 1px solid rgba(120, 200, 220, 0.3); background: rgba(0, 0, 0, 0.25);
+    color: #e9f3f7; font-family: inherit; font-size: 11px;
+  }
+  .key-btn.listening { border-color: #ffd166; color: #ffd166; }
+  .key-col-title { font-size: 11px; color: #7fa3b0; text-align: center; margin-bottom: 4px; }
+
+  /* ---------- 商店 ---------- */
+  .shop-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; flex: 0 0 auto; }
+  .shop-tabs button {
+    padding: 8px 20px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(120, 200, 220, 0.25); background: transparent;
+    color: #9fc0cc; font-family: inherit; font-size: 12px; font-weight: 700;
+  }
+  .shop-tabs button.active { color: #03191d; background: linear-gradient(90deg, #35e0ff, #6ff0c0); border-color: transparent; }
+  .shop-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; padding-right: 4px; }
+  .shop-card {
+    padding: 12px; border-radius: 12px; text-align: left; color: inherit; font-family: inherit;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.92), rgba(9, 15, 18, 0.97));
+    border: 1px solid rgba(120, 200, 220, 0.16);
+  }
+  .shop-icon {
+    width: 34px; height: 34px; border-radius: 9px; margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 15px;
+  }
+  .shop-name { font-size: 13px; font-weight: 700; }
+  .shop-desc { margin-top: 4px; font-size: 10px; color: #7fa3b0; line-height: 1.5; min-height: 30px; }
+  .shop-action {
+    margin-top: 8px; width: 100%; padding: 7px 0; border-radius: 8px; cursor: pointer;
+    border: 1px solid rgba(120, 200, 220, 0.3); background: transparent;
+    color: #8fe0ff; font-family: inherit; font-size: 11px; font-weight: 700;
+  }
+  .shop-action.owned { color: #5df2a6; border-color: rgba(93, 242, 166, 0.4); }
+  .shop-action:disabled { opacity: 0.5; cursor: default; }
+
+  /* ---------- 闯关 ---------- */
+  .camp-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; padding-right: 4px; }
+  .camp-card {
+    padding: 10px; border-radius: 12px; text-align: left; cursor: pointer;
+    color: inherit; font-family: inherit;
+    background: linear-gradient(165deg, rgba(20, 34, 40, 0.92), rgba(9, 15, 18, 0.97));
+    border: 1px solid rgba(120, 200, 220, 0.16);
+  }
+  .camp-card.locked { opacity: 0.4; cursor: default; }
+  .camp-card .cn { font-size: 12px; font-weight: 700; }
+  .camp-card .ct { margin-top: 3px; font-size: 9px; color: #7fa3b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .camp-card .cs { margin-top: 6px; font-size: 12px; color: #ffd166; letter-spacing: 1px; }
+  .camp-card .cb { margin-top: 3px; font-size: 9px; color: #7fa3b0; }
+  .res-stars { margin-top: 8px; font-size: 24px; color: #ffd166; letter-spacing: 4px; }
+  .res-note { margin-top: 4px; font-size: 12px; color: #8fb3c0; }
+
+  @media (max-width: 1100px) {
+    .minimap { top: 96px; }
+    .minimap-p2 { top: calc(50% + 90px); }
+  }
+
+  /* 中等宽度：顶部 HUD 较宽，操作面板下移一点，避免压住 HUD 右侧 */
+  @media (max-width: 1280px) {
+    .ctrl-hint { top: 78px; }
+    .ctrl-hint.p2 { top: calc(50% + 78px); }
+  }
+
+  /* 窄屏，或手机横屏这类"宽但不高的窗口"：车库改为单列 + 选中后展开详情 */
+  @media (max-width: 820px), (max-height: 560px) {
+    .hud-top { gap: 14px; padding: 10px 14px; top: 10px; }
+    .brand { display: flex; align-items: center; padding-right: 10px; }
+    .brand-text, .brand em { display: none; }
+    #ui:not(.two) .brand { display: none; }
+    .ptag { margin-right: 0; }
+    .stats { gap: 14px; }
+    .stat { min-width: 48px; }
+    .stat b { font-size: 17px; }
+    .speedo { padding-left: 12px; min-width: 72px; }
+    .speedo b { font-size: 22px; }
+    .msg { font-size: 62px; }
+    .hint { font-size: 11px; padding: 7px 12px; }
+    .ctrl-hint { top: 60px; max-width: 210px; font-size: 9px; padding: 5px 8px; }
+    .ctrl-hint.p2 { top: calc(50% + 60px); }
+    .ctrl-hint kbd { font-size: 8px; min-width: 13px; line-height: 12px; }
+    .lap-split { top: 64px; font-size: 11px; padding: 4px 12px; }
+    .lap-split b { font-size: 13px; }
+    .lap-split.p2 { top: calc(50% + 64px); }
+    .track-list { grid-template-columns: 1fr; }
+    .select { align-items: flex-start; }
+    .select-head .title { font-size: 26px; letter-spacing: 6px; }
+    .minimap { left: 10px; top: 78px; padding: 5px; }
+    .minimap canvas { width: 104px; height: 73px; }
+    .minimap-p2 { top: calc(50% + 78px); }
+    /* 小屏下重置键与小地图对齐，避免压住小地图 */
+    .touch-btn.touch-reset {
+      left: calc(10px + env(safe-area-inset-left, 0px) + 118px);
+      top: calc(env(safe-area-inset-top, 0px) + 80px);
+    }
+    .garage-grid { grid-template-columns: 1fr; }
+    /* 窄屏：默认只显示列表，选中车辆后再展开详情（车模 + 五维图） */
+    .garage-right { display: none; }
+    .garage-panel.detail-open .garage-left { display: none; }
+    .garage-panel.detail-open .garage-right { display: block; }
+    .garage-panel.detail-open .detail-back {
+      display: inline-flex; align-items: center; margin-bottom: 10px;
+      padding: 7px 14px; border-radius: 999px; cursor: pointer;
+      border: 1px solid rgba(120, 200, 220, 0.3); background: transparent;
+      color: #cfe9f2; font-family: inherit; font-size: 12px; font-weight: 700;
+    }
+    .duo-grid { grid-template-columns: 1fr; }
+    .duo-list { grid-template-columns: repeat(2, 1fr); }
+    .gen-list { grid-template-columns: repeat(2, 1fr); }
+    .radar { max-width: 220px; }
+  }
+
+  /* 矮窗口（手机横屏）：进一步压缩详情，保证跑法选择与确认键同屏 */
+  @media (max-height: 560px) {
+    .select { padding: 8px; }
+    .select-head .title { font-size: 20px; letter-spacing: 4px; }
+    .select-head { margin-bottom: 6px; }
+    .garage-panel .select-head { margin-bottom: 6px; }
+    .car-detail { padding: 10px 12px; border-radius: 12px; }
+    .car-preview { height: 96px; margin: 2px 0 0; }
+    .radar, #garage-solo .radar { max-width: 150px; }
+    .duo-card .radar { max-width: 132px; }
+    .car-metrics { gap: 4px; margin: 4px 0 8px; }
+    .car-metrics div { padding: 3px 8px; font-size: 11px; }
+    #car-confirm, #car-confirm-duo { padding: 9px 0; font-size: 13px; }
+    .drive-mode-desc { display: none; }
+    .duo-grid { max-height: 60vh; overflow-y: auto; }
+  }
+
+  /* ---------- 氮气条 / 漂移奖励 / 氮气视觉 ---------- */
+  .nitro {
+    display: flex; align-items: center; gap: 8px;
+    padding-left: 16px; border-left: 1px solid var(--line);
+    min-width: 120px;
+  }
+  .nitro-label { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #9fe9ff; }
+  .nitro-label sub { font-size: 8px; }
+  .nitro-track {
+    flex: 1; height: 10px; min-width: 70px; border-radius: 999px; overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(120, 200, 220, 0.25);
+    position: relative;
+  }
+  .nitro-track > div {
+    height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #2b8cff, #35e0ff);
+    box-shadow: 0 0 10px rgba(53, 224, 255, 0.6);
+    transition: width 0.12s linear, background 0.2s;
+  }
+  .nitro-track > div.ready {
+    background: linear-gradient(90deg, #35e0ff, #b06bff);
+    animation: nitroReady 1.1s ease-in-out infinite;
+  }
+  .nitro-track > div.active {
+    background: linear-gradient(90deg, #ff6a3d, #ffd23d);
+    box-shadow: 0 0 16px rgba(255, 170, 60, 0.9);
+    animation: nitroActive 0.5s ease-in-out infinite;
+  }
+  @keyframes nitroReady { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.45); } }
+  @keyframes nitroActive { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(1.04); } }
+
+  /* 漂移角度表：半圆刻度，0° 在左、180° 在右 */
+  .drift-dial {
+    position: relative; width: 86px; height: 50px;
+    opacity: 0; transition: opacity 0.15s; pointer-events: none;
+  }
+  .drift-dial.show { opacity: 1; }
+  .drift-dial .dial-face {
+    position: absolute; inset: 0 0 -8px 0; border-radius: 50%;
+    background: conic-gradient(from 270deg,
+      #2ee66b 0deg 30deg,
+      #ffd23f 30deg 60deg,
+      #ff3b30 60deg 100deg,
+      #7c1113 100deg 180deg,
+      transparent 180deg 360deg);
+    -webkit-mask: radial-gradient(circle at 50% 100%, transparent 58%, #000 59%);
+            mask: radial-gradient(circle at 50% 100%, transparent 58%, #000 59%);
+  }
+  .drift-dial .dial-val {
+    position: absolute; left: 0; right: 0; bottom: -16px;
+    text-align: center; font-size: 12px; font-weight: 800;
+    color: #e8f6ff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+  .drift-dial.zone-green .dial-val { color: #63f19b; }
+  .drift-dial.zone-yellow .dial-val { color: #ffd23f; }
+  .drift-dial.zone-red .dial-val { color: #ff5b4d; }
+  .drift-dial.zone-over .dial-val { color: #ff2d2d; text-shadow: 0 0 10px rgba(255, 45, 45, 0.95); }
+  /* 目标角度游标：白色指针，角度命中目标时变绿 */
+  .drift-dial .dial-target {
+    position: absolute; left: calc(50% - 1px); bottom: -8px;
+    width: 2px; height: 36px; border-radius: 1px;
+    background: linear-gradient(to top, rgba(180, 245, 255, 0.05), #eafcff);
+    box-shadow: 0 0 6px rgba(160, 240, 255, 0.9);
+    transform-origin: 50% 100%;
+    transform: rotate(0deg);
+    pointer-events: none;
+  }
+  .drift-dial.in-target .dial-target {
+    background: linear-gradient(to top, rgba(99, 241, 155, 0.15), #63f19b);
+    box-shadow: 0 0 11px rgba(99, 241, 155, 0.95);
+  }
+  /* 目标角数字：白针下方的文字读数，命中目标时变绿 */
+  .drift-dial .dial-tgt {
+    position: absolute; left: -12px; right: -12px; bottom: -31px;
+    text-align: center; font-size: 10px; font-style: normal; font-weight: 700;
+    letter-spacing: 0.5px; white-space: nowrap;
+    color: #cfeeff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  }
+  .drift-dial.in-target .dial-tgt { color: #63f19b; }
+  #drift-dial { position: absolute; right: 168px; top: 62px; }
+  /* P2 的漂移表必须在自己的半屏内，原来与 P1 共用同一坐标，直接重叠在上半屏 */
+  #drift-dial2 { position: absolute; right: 168px; top: calc(50% + 62px); }
+
+  .drift-reward {
+    position: absolute; right: 24px; bottom: 96px;
+    font-size: 18px; font-weight: 800; letter-spacing: 1px;
+    color: #ffe27a;
+    text-shadow: 0 0 14px rgba(255, 200, 60, 0.8), 0 2px 6px rgba(0, 0, 0, 0.85);
+    opacity: 0; transform: translateY(8px) scale(0.9);
+    pointer-events: none; white-space: nowrap;
+  }
+  .drift-reward.show { animation: rewardPop 1.5s ease-out forwards; }
+  .drift-reward-2 { left: 24px; right: auto; bottom: auto; top: calc(50% + 240px); }
+  @keyframes rewardPop {
+    0% { opacity: 0; transform: translateY(12px) scale(0.7); }
+    15% { opacity: 1; transform: translateY(0) scale(1.08); }
+    30% { transform: translateY(0) scale(1); }
+    80% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-10px) scale(0.95); }
+  }
+
+  .nitro-overlay {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(53, 160, 255, 0.18) 100%);
+    transition: opacity 0.18s;
+  }
+  .nitro-overlay.active { opacity: 1; animation: nitroPulse 0.6s ease-in-out infinite; }
+  @keyframes nitroPulse {
+    0%, 100% { background: radial-gradient(ellipse at center, transparent 52%, rgba(53, 160, 255, 0.16) 100%); }
+    50% { background: radial-gradient(ellipse at center, transparent 48%, rgba(120, 190, 255, 0.3) 100%); }
+  }
+
+  /* 双人模式才显示 P2 奖励条 */
+  #ui:not(.two) #drift-reward2 { display: none; }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="canvas-host"></div>
+
+  <div id="ui">
+    <header class="hud-top" id="hud1">
+      <div class="brand"><b class="ptag">P1</b><span class="brand-text">STADIUM <span>GP</span></span><em id="hud-track">上海国际赛车场 · 环道</em></div>
+      <div class="stats">
+        <div class="stat"><label>时间</label><b id="hud-time">0:00.00</b></div>
+        <div class="stat"><label>排名</label><b id="hud-rank">1<span>/2</span></b></div>
+        <div class="stat"><label>圈数</label><b id="hud-lap">1<span>/2</span></b></div>
+        <div class="stat gates"><label>检查点</label><div class="dots" id="hud-dots"><i></i><i></i><i></i></div></div>
+      </div>
+      <div class="speedo"><div class="sp-line"><b id="hud-speed">0</b><span>km/h</span></div><em class="surface" id="hud-surface"></em></div>
+      <div class="nitro"><span class="nitro-label" id="nitro-label">N<sub>2</sub>O</span><div class="nitro-track"><div id="nitro-bar"></div></div></div>
+      <div class="drift-dial" id="drift-dial">
+        <div class="dial-face"></div>
+        <i class="dial-target" id="drift-target"></i>
+        <b class="dial-val" id="drift-val">0°</b>
+        <em class="dial-tgt" id="drift-tgt">目标 0°</em>
+      </div>
+    </header>
+
+    <header class="hud-top hidden" id="hud2">
+      <div class="brand"><b class="ptag p2">P2</b><span class="brand-text">STADIUM <span>GP</span></span><em id="hud2-track">上海国际赛车场 · 环道</em></div>
+      <div class="stats">
+        <div class="stat"><label>时间</label><b id="hud2-time">0:00.00</b></div>
+        <div class="stat"><label>排名</label><b id="hud2-rank">2<span>/2</span></b></div>
+        <div class="stat"><label>圈数</label><b id="hud2-lap">1<span>/2</span></b></div>
+        <div class="stat gates"><label>检查点</label><div class="dots" id="hud2-dots"><i></i><i></i><i></i></div></div>
+      </div>
+      <div class="speedo"><b id="hud2-speed">0</b><span>km/h</span></div>
+      <div class="nitro"><span class="nitro-label" id="nitro2-label">N<sub>2</sub>O</span><div class="nitro-track"><div id="nitro2-bar"></div></div></div>
+      <div class="drift-dial" id="drift-dial2">
+        <div class="dial-face"></div>
+        <i class="dial-target" id="drift-target2"></i>
+        <b class="dial-val" id="drift-val2">0°</b>
+        <em class="dial-tgt" id="drift-tgt2">目标 0°</em>
+      </div>
+    </header>
+
+    <div class="drift-reward" id="drift-reward"></div>
+    <div class="drift-reward drift-reward-2" id="drift-reward2"></div>
+    <div class="nitro-overlay" id="nitro-overlay"></div>
+
+    <div class="msg" id="msg">3</div>
+    <div class="toast" id="toast"></div>
+    <div class="wrong" id="wrong">逆行 · 请掉头</div>
+    <div class="wrong lock" id="lock">打滑 · 锁胎</div>
+    <div class="hint" id="hint">
+      <kbd>W</kbd>加速 <kbd>S</kbd>刹车 <kbd>A</kbd><kbd>D</kbd>转向 <kbd>H</kbd>漂移 <kbd>J</kbd>刹车 <kbd>K</kbd>回赛道 <kbd>Enter</kbd>重开
+    </div>
+
+    <!-- 双人分屏：P1 / P2 各自的操作说明，分别贴在本方画面右上角 -->
+    <div class="ctrl-hint" id="ctrl-hint1">
+      <div class="ctrl-title"><b class="ptag">P1</b>操作</div>
+      <div><kbd>W</kbd><kbd>S</kbd> 加速 / 刹车 · <kbd>A</kbd><kbd>D</kbd> 转向</div>
+      <div><kbd>H</kbd> 漂移 · <kbd>J</kbd> 刹车 · <kbd>K</kbd> 回赛道</div>
+      <div><kbd>U</kbd> 氮气（长按 / 点按）</div>
+      <div><kbd>V</kbd> 切换视角 · <kbd>Enter</kbd> 重开</div>
+    </div>
+    <div class="ctrl-hint p2" id="ctrl-hint2">
+      <div class="ctrl-title"><b class="ptag p2">P2</b>操作</div>
+      <div><kbd>↑</kbd><kbd>↓</kbd> 加速 / 刹车 · <kbd>←</kbd><kbd>→</kbd> 转向</div>
+      <div><kbd>1</kbd> 漂移 · <kbd>2</kbd> 刹车 · <kbd>3</kbd> 回赛道</div>
+      <div><kbd>0</kbd> 氮气（长按 / 点按）</div>
+      <div><kbd>V</kbd> 切换视角 · <kbd>Enter</kbd> 重开</div>
+    </div>
+
+    <!-- 每圈用时提示：贴在本方顶部时间条下方，不挡相机正中心 -->
+    <div class="lap-split" id="lap-split1"></div>
+    <div class="lap-split p2" id="lap-split2"></div>
+
+    <div id="flash"></div>
+
+    <div class="minimap minimap-p1" id="minimap-1"><canvas id="minimap" width="400" height="280"></canvas></div>
+    <div class="minimap minimap-p2 hidden" id="minimap-2"><canvas id="minimap2" width="400" height="280"></canvas></div>
+
+    <div class="split-hud hidden" id="split-hud">
+      <div class="split-line"></div>
+    </div>
+
+    <div id="touch-controls" aria-hidden="true">
+      <button type="button" class="touch-btn touch-reset" data-touch="reset" aria-label="重置到赛道">⟲</button>
+      <div class="touch-steer">
+        <button type="button" class="touch-btn steer" data-touch="left" aria-label="左转">◀</button>
+        <button type="button" class="touch-btn steer" data-touch="right" aria-label="右转">▶</button>
+      </div>
+      <button type="button" class="touch-btn touch-nitro" data-touch="nitro" aria-label="氮气或电量">氮气</button>
+      <button type="button" class="touch-btn touch-hand" data-touch="hand" aria-label="手刹漂移">手刹</button>
+      <button type="button" class="touch-btn touch-brake" data-touch="down" aria-label="刹车">刹车</button>
+      <button type="button" class="touch-btn touch-gas" data-touch="up" aria-label="油门">油门</button>
+    </div>
+    <div id="rotate-hint"><b>请横屏游玩</b><span>旋转设备后自动继续</span></div>
+
+    <div class="pause hidden" id="pause">
+      <div class="pause-card">
+        <div class="title">已暂停</div>
+        <div class="pause-actions">
+          <button id="pause-resume">继续游戏</button>
+          <button class="ghost" id="pause-restart">重新开始</button>
+          <button class="ghost" id="pause-settings">设置</button>
+          <button class="ghost" id="pause-exit">退出到大厅</button>
+        </div>
+        <div class="pause-tip"><kbd>W</kbd><kbd>S</kbd> 移动光标 · <kbd>Enter</kbd> 确认 · <kbd>Esc</kbd> 继续</div>
+      </div>
+    </div>
+
+    <div class="select" id="garage">
+      <div class="select-panel garage-panel">
+        <div class="select-head">
+          <div class="title">选择赛车</div>
+          <div class="sub">SELECT MACHINE · 38 台超跑</div>
+        </div>
+        <div class="garage-grid">
+          <div class="garage-left">
+            <div class="garage-top">
+              <div class="coin-chip"><span>金币</span><b id="coins">1000</b></div>
+              <button class="mini-btn" id="btn-campaign">闯关</button>
+              <button class="mini-btn" id="btn-shop">商店</button>
+              <button class="mini-btn" id="btn-settings">设置</button>
+            </div>
+            <div class="mode-row garage-modes">
+              <button class="mode-btn active" id="mode-1p">单人模式</button>
+              <button class="mode-btn" id="mode-2p">双人模式</button>
+            </div>
+            <div class="mode-note" id="mode-note">P1：W/S/A/D + H 漂移 / J 刹车 / K 重置</div>
+            <div class="car-list" id="car-list"></div>
+            <div class="car-list duo-list hidden" id="car-list-duo"></div>
+          </div>
+          <div class="garage-right">
+            <button type="button" class="detail-back" id="car-detail-back">← 返回选车列表</button>
+            <div class="car-detail" id="garage-solo">
+              <div class="car-head">
+                <div class="car-name" id="car-name">科尼赛克 Jesko</div>
+                <div class="car-brand" id="car-brand">Koenigsegg</div>
+              </div>
+              <div class="car-preview" id="car-preview"></div>
+              <div class="drive-mode-picker" id="drive-mode-solo"></div>
+              <div class="radar" id="car-radar"></div>
+              <div class="car-metrics" id="car-metrics"></div>
+              <button id="car-confirm">确认赛车 · 选择赛道</button>
+            </div>
+
+            <div class="garage-duo hidden" id="garage-duo">
+              <div class="duo-grid">
+                <div class="car-detail duo-card active" id="duo-card-1">
+                  <div class="car-head">
+                    <div class="car-name" id="duo-name-1">P1</div>
+                    <div class="car-brand">PLAYER 1</div>
+                  </div>
+                  <div class="radar" id="duo-radar-1"></div>
+                  <div class="car-metrics" id="duo-metrics-1"></div>
+                  <div class="drive-mode-picker" id="duo-mode-1"></div>
+                </div>
+                <div class="car-detail duo-card" id="duo-card-2">
+                  <div class="car-head">
+                    <div class="car-name" id="duo-name-2">P2</div>
+                    <div class="car-brand">PLAYER 2</div>
+                  </div>
+                  <div class="radar" id="duo-radar-2"></div>
+                  <div class="car-metrics" id="duo-metrics-2"></div>
+                  <div class="drive-mode-picker" id="duo-mode-2"></div>
+                </div>
+              </div>
+              <div class="duo-hint">点击右侧卡片切换 P1 / P2，再从左侧列表选择赛车</div>
+              <button id="car-confirm-duo">确认双人阵容 · 选择赛道</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="settings">
+      <div class="select-panel settings-panel">
+        <div class="select-head">
+          <div class="title">设置</div>
+          <div class="sub">SETTINGS</div>
+        </div>
+        <div class="set-row">
+          <span>主音量</span>
+          <input type="range" id="set-volume" min="0" max="100" step="1" value="70" />
+          <b id="set-volume-val">70%</b>
+        </div>
+        <div class="set-row">
+          <span>AI 生成地图数量</span>
+          <input type="range" id="set-gen" min="6" max="60" step="6" value="30" />
+          <b id="set-gen-val">30</b>
+        </div>
+        <div class="set-sub">自定义键位（点击后按下新按键）</div>
+        <div class="keys-grid" id="keys-grid"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="settings-reset">恢复默认键位</button>
+          <button id="settings-close">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="shop">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">商店</div>
+          <div class="sub">SHOP · 金币 <b id="shop-coins">1000</b></div>
+        </div>
+        <div class="shop-tabs">
+          <button class="active" id="shop-tab-items">道具</button>
+          <button id="shop-tab-cars">尊享赛车</button>
+        </div>
+        <div class="shop-grid" id="shop-grid"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="shop-back">返回</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="campaign">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">闯关模式</div>
+          <div class="sub">CAMPAIGN · 30 关 · 金币 <b id="camp-coins">1000</b></div>
+        </div>
+        <div class="camp-grid" id="camp-grid"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="camp-back">返回</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="select">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">选择赛道</div>
+          <div class="sub">SELECT CIRCUIT · 按 1 – 9 快速选择</div>
+        </div>
+        <div class="track-opts">
+          <label>难度
+            <select id="opt-diff">
+              <option value="1">新手</option>
+              <option value="2" selected>普通</option>
+              <option value="3">困难</option>
+              <option value="4">大师</option>
+            </select>
+          </label>
+          <label>圈数
+            <select id="opt-laps">
+              <option>1</option>
+              <option selected>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select>
+          </label>
+          <label>检查点
+            <select id="opt-gates">
+              <option value="follow" selected>跟随赛道</option>
+              <option value="0">0 个</option>
+              <option value="1">1 个</option>
+              <option value="2">2 个</option>
+              <option value="3">3 个</option>
+              <option value="4">4 个</option>
+              <option value="5">5 个</option>
+            </select>
+          </label>
+        </div>
+        <div class="track-list" id="track-list"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="track-back">返回选车</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="generated">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">AI 生成赛道</div>
+          <div class="sub">F1 模板 · 30 条随机赛道</div>
+        </div>
+        <div class="gen-list" id="gen-list"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="gen-back">返回</button>
+          <button id="gen-reroll">重新生成 30 条</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="editor">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">绘制赛道</div>
+          <div class="sub warn" id="editor-status">按住鼠标左键绘制</div>
+        </div>
+        <div class="editor-opts">
+          <label>圈数
+            <select id="ed-laps">
+              <option>1</option>
+              <option selected>2</option>
+              <option>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select>
+          </label>
+          <label>检查点
+            <select id="ed-gates">
+              <option>0</option>
+              <option>1</option>
+              <option>2</option>
+              <option selected>3</option>
+              <option>4</option>
+              <option>5</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
+        </div>
+        <canvas id="editor-canvas" width="1000" height="640"></canvas>
+        <div class="panel-actions">
+          <button class="ghost" id="editor-startpick">选择起点</button>
+          <button class="ghost" id="editor-clear">清除</button>
+          <button class="ghost" id="editor-cancel">返回</button>
+          <button id="editor-done">完成并开赛</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="result hidden" id="result">
+      <div class="card">
+        <div class="rk" id="res-rank">第 1 名</div>
+        <div class="sub" id="res-sub">RACE FINISHED</div>
+        <div class="res-stars" id="res-stars"></div>
+        <div class="res-note" id="res-note"></div>
+        <div class="rows">
+          <div><span id="res-l1">总用时</span><b id="res-time">0:00.00</b></div>
+          <div><span id="res-l2">最快圈</span><b id="res-best">0:00.00</b></div>
+        </div>
+        <button id="res-btn">再来一局 · Enter</button>
+        <button id="res-change" class="ghost">更换赛道</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.js"
+  }
+}
+</script>
+<script type="module" src="./src/main.js?v=30"></script>
+</body>
+</html>

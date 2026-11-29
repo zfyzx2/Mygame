@@ -1,0 +1,55 @@
+{
+  "at": "2026-11-29T06:31:53.602Z",
+  "tracks": {
+    "shanghai-loop": {
+      "length": 1302,
+      "minClear": 136.5,
+      "width": 27
+    },
+    "shanghai-twisty": {
+      "length": 1009,
+      "minClear": 131.5,
+      "width": 36
+    },
+    "indy-inner": {
+      "length": 1224,
+      "minClear": 144.8,
+      "width": 34
+    },
+    "alpine-ridge": {
+      "length": 2635,
+      "minClear": 183.7,
+      "width": 24
+    },
+    "harbor-dock": {
+      "length": 2073,
+      "minClear": 182.4,
+      "width": 20
+    },
+    "desert-oval": {
+      "length": 3233,
+      "minClear": 190.5,
+      "width": 30
+    },
+    "canyon-s": {
+      "length": 2358,
+      "minClear": 166.8,
+      "width": 18
+    },
+    "stadium-inner": {
+      "length": 1638,
+      "minClear": 171,
+      "width": 22
+    },
+    "ridge-tech": {
+      "length": 2510,
+      "minClear": 173.3,
+      "width": 20
+    },
+    "interchange-loop": {
+      "length": 2960,
+      "minClear": 182.7,
+      "width": 24
+    }
+  }
+}

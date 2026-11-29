@@ -1,0 +1,2503 @@
+﻿﻿import * as THREE from 'three';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=30';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=30';
+import { AIController } from './ai.js?v=30';
+import { CARS, radarSvg } from './cars.js?v=30';
+import { DriftEffects } from './skid.js?v=30';
+import { resolveTheme } from './scenery.js?v=30';
+import { TrackEditor } from './editor.js?v=30';
+import { generateTracks } from './generated.js?v=30';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=30';
+import { AudioEngine } from './audio.js?v=30';
+
+// ---------------- DOM ----------------
+const host = document.getElementById('canvas-host');
+const uiEl = document.getElementById('ui');
+const timeEl = document.getElementById('hud-time');
+const rankEl = document.getElementById('hud-rank');
+const lapEl = document.getElementById('hud-lap');
+const speedEl = document.getElementById('hud-speed');
+const surfaceEl = document.getElementById('hud-surface');
+const dotsEl = document.getElementById('hud-dots');
+const trackNameEl = document.getElementById('hud-track');
+const msgEl = document.getElementById('msg');
+const toastEl = document.getElementById('toast');
+const wrongEl = document.getElementById('wrong');
+const lockEl = document.getElementById('lock');
+const flashEl = document.getElementById('flash');
+const resultEl = document.getElementById('result');
+const pauseEl = document.getElementById('pause');
+const selectEl = document.getElementById('select');
+const garageEl = document.getElementById('garage');
+const generatedEl = document.getElementById('generated');
+const editorEl = document.getElementById('editor');
+const trackListEl = document.getElementById('track-list');
+const genListEl = document.getElementById('gen-list');
+const carListEl = document.getElementById('car-list');
+const carNameEl = document.getElementById('car-name');
+const carBrandEl = document.getElementById('car-brand');
+const carRadarEl = document.getElementById('car-radar');
+const carMetricsEl = document.getElementById('car-metrics');
+const driveModeSoloEl = document.getElementById('drive-mode-solo');
+const garageSoloEl = document.getElementById('garage-solo');
+const garageDuoEl = document.getElementById('garage-duo');
+const carListDuoEl = document.getElementById('car-list-duo');
+const duoCardEls = [document.getElementById('duo-card-1'), document.getElementById('duo-card-2')];
+const duoNameEls = [document.getElementById('duo-name-1'), document.getElementById('duo-name-2')];
+const duoRadarEls = [document.getElementById('duo-radar-1'), document.getElementById('duo-radar-2')];
+const duoMetricsEls = [document.getElementById('duo-metrics-1'), document.getElementById('duo-metrics-2')];
+const duoModeEls = [document.getElementById('duo-mode-1'), document.getElementById('duo-mode-2')];
+const editorStatusEl = document.getElementById('editor-status');
+const miniCanvas = document.getElementById('minimap');
+const miniCanvas2 = document.getElementById('minimap2');
+const minimap1El = document.getElementById('minimap-1');
+const minimap2El = document.getElementById('minimap-2');
+const hintEl = document.getElementById('hint');
+const ctrlHint1El = document.getElementById('ctrl-hint1');
+const ctrlHint2El = document.getElementById('ctrl-hint2');
+const lapSplit1El = document.getElementById('lap-split1');
+const lapSplit2El = document.getElementById('lap-split2');
+const splitHudEl = document.getElementById('split-hud');
+const hud2El = document.getElementById('hud2');
+const hud2TimeEl = document.getElementById('hud2-time');
+const hud2RankEl = document.getElementById('hud2-rank');
+const hud2LapEl = document.getElementById('hud2-lap');
+const hud2SpeedEl = document.getElementById('hud2-speed');
+const hud2DotsEl = document.getElementById('hud2-dots');
+const hud2TrackEl = document.getElementById('hud2-track');
+const nitroBarEl = document.getElementById('nitro-bar');
+const nitroBar2El = document.getElementById('nitro2-bar');
+const nitroLabelEl = document.getElementById('nitro-label');
+const nitroLabel2El = document.getElementById('nitro2-label');
+const driftRewardEl = document.getElementById('drift-reward');
+const driftReward2El = document.getElementById('drift-reward2');
+const nitroOverlayEl = document.getElementById('nitro-overlay');
+const driftDialEl = document.getElementById('drift-dial');
+const driftValEl = document.getElementById('drift-val');
+const driftTargetEl = document.getElementById('drift-target');
+const driftTgtEl = document.getElementById('drift-tgt');
+const driftDial2El = document.getElementById('drift-dial2');
+const driftVal2El = document.getElementById('drift-val2');
+const driftTarget2El = document.getElementById('drift-target2');
+const driftTgt2El = document.getElementById('drift-tgt2');
+const mode1p = document.getElementById('mode-1p');
+const mode2p = document.getElementById('mode-2p');
+const modeNote = document.getElementById('mode-note');
+const resRankEl = document.getElementById('res-rank');
+const resSubEl = document.getElementById('res-sub');
+const resL1 = document.getElementById('res-l1');
+const resL2 = document.getElementById('res-l2');
+const resTimeEl = document.getElementById('res-time');
+const resBestEl = document.getElementById('res-best');
+const resBtn = document.getElementById('res-btn');
+const resChange = document.getElementById('res-change');
+
+const resStarsEl = document.getElementById('res-stars');
+const resNoteEl = document.getElementById('res-note');
+const coinsEl = document.getElementById('coins');
+const shopCoinsEl = document.getElementById('shop-coins');
+const campCoinsEl = document.getElementById('camp-coins');
+const settingsEl = document.getElementById('settings');
+const shopEl = document.getElementById('shop');
+const campaignEl = document.getElementById('campaign');
+const keysGridEl = document.getElementById('keys-grid');
+const shopGridEl = document.getElementById('shop-grid');
+const campGridEl = document.getElementById('camp-grid');
+
+// ---------------- 持久化 ----------------
+const store = {
+  get(key, def) {
+    try {
+      const raw = localStorage.getItem('race_' + key);
+      return raw === null ? def : JSON.parse(raw);
+    } catch (e) {
+      return def;
+    }
+  },
+  set(key, val) {
+    try {
+      localStorage.setItem('race_' + key, JSON.stringify(val));
+    } catch (e) { /* ignore */ }
+  },
+};
+
+const ACTION_LABELS = [
+  ['up', '加速'], ['down', '减速'], ['left', '左转'], ['right', '右转'],
+  ['hand', '漂移'], ['brake', '刹车'], ['reset', '回赛道'],
+];
+const DEFAULT_BINDS = {
+  p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hand: 'KeyH', brake: 'KeyJ', reset: 'KeyK' },
+  p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hand: 'Digit1', brake: 'Digit2', reset: 'Digit3' },
+};
+const save = {
+  coins: store.get('coins', 1000),
+  ownedCars: store.get('ownedCars', []),
+  ownedItems: store.get('ownedItems', []),
+  campaign: store.get('campaign', { stars: {}, best: {}, unlocked: 1 }),
+  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, driveModes: {} }),
+};
+function normalizeSettings() {
+  // 老存档没有 difficulty 字段，补默认值，避免读取出 undefined
+  const d = Number(save.settings.difficulty);
+  save.settings.difficulty = (Number.isFinite(d) && d >= 1 && d <= 4) ? Math.round(d) : 2;
+  // 跑法按车辆 id 保存；忽略旧存档中的非法值与已不存在的车辆。
+  const storedModes = save.settings.driveModes;
+  save.settings.driveModes = {};
+  if (storedModes && typeof storedModes === 'object' && !Array.isArray(storedModes)) {
+    for (const car of CARS) {
+      const mode = storedModes[car.id];
+      if (mode === 'drift' || mode === 'grip') save.settings.driveModes[car.id] = mode;
+    }
+  }
+}
+normalizeSettings();
+
+function normalizeKeybinds() {
+  const stored = save.settings.keybinds;
+  const used = new Set();
+  const fallbackCodes = [...new Set([
+    ...Object.values(DEFAULT_BINDS.p1),
+    ...Object.values(DEFAULT_BINDS.p2),
+  ])];
+  save.settings.keybinds = {};
+  for (const player of ['p1', 'p2']) {
+    save.settings.keybinds[player] = {};
+    for (const [action] of ACTION_LABELS) {
+      const savedCode = stored?.[player]?.[action];
+      let code = typeof savedCode === 'string' && savedCode ? savedCode : DEFAULT_BINDS[player][action];
+      if (used.has(code)) {
+        code = [DEFAULT_BINDS[player][action], ...fallbackCodes].find((candidate) => !used.has(candidate));
+      }
+      save.settings.keybinds[player][action] = code;
+      used.add(code);
+    }
+  }
+}
+normalizeKeybinds();
+
+function persist() {
+  store.set('coins', save.coins);
+  store.set('ownedCars', save.ownedCars);
+  store.set('ownedItems', save.ownedItems);
+  store.set('campaign', save.campaign);
+  store.set('settings', save.settings);
+}
+
+// ---------------- 触控判定 ----------------
+// 纯触屏设备（手机/平板）显示虚拟按键；桌面可用 ?touch=1 强制预览。
+// 判定放在渲染器创建之前，因为移动端要下调 pixelRatio 上限保帧率。
+const TOUCH_UI = typeof location !== 'undefined' && new URLSearchParams(location.search).has('touch')
+  || (typeof window !== 'undefined' && !!window.matchMedia
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+const MAX_DPR = TOUCH_UI ? 1.5 : 2;
+if (TOUCH_UI) document.body.classList.add('touch-ui');
+
+const audio = new AudioEngine();
+audio.setVolume(save.settings.volume);
+window.addEventListener('pointerdown', () => audio.ensure(), { once: true });
+window.addEventListener('keydown', () => audio.ensure(), { once: true });
+
+// ---------------- 触控输入 ----------------
+// 触控按键写入独立的集合，和键盘集合取并集后交给同一套物理与漂移规则。
+// 每个按钮单独 setPointerCapture，才能同时按住"油门 + 转向 + 手刹"等多指组合。
+const touchKeys = new Set();
+const touchControlsEl = document.getElementById('touch-controls');
+const touchBtns = Array.from(document.querySelectorAll('#touch-controls [data-touch]'));
+const touchNitroBtn = document.querySelector('#touch-controls [data-touch="nitro"]');
+
+function clearTouchInput() {
+  touchKeys.clear();
+  touchBtns.forEach((btn) => btn.classList.remove('pressed'));
+}
+
+touchBtns.forEach((btn) => {
+  const action = btn.dataset.touch;
+  const press = (e) => {
+    e.preventDefault();
+    btn.classList.add('pressed');
+    if (action === 'reset') {
+      // 重置是一次性动作，不进输入集合：与键盘 K 同源，直接拉回赛道
+      if (state.phase === 'racing' && player) {
+        player.resetToTrack();
+        toast('已重置到赛道', 1200);
+      }
+      audio.ensure();
+      return;
+    }
+    touchKeys.add(action);
+    if (e.pointerId !== undefined && btn.setPointerCapture) {
+      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* 指针已结束 */ }
+    }
+    audio.ensure();
+  };
+  const release = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    touchKeys.delete(action);
+    btn.classList.remove('pressed');
+  };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+  btn.addEventListener('lostpointercapture', release);
+  // 长按按钮会弹出系统菜单，干扰驾驶
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+
+// 虚拟按键只在比赛进行中显示，菜单里保持隐藏
+let touchShown = false;
+function syncTouchControls() {
+  if (!TOUCH_UI || !touchControlsEl) return;
+  const on = !paused && (state.phase === 'countdown' || state.phase === 'racing');
+  if (on === touchShown) return;
+  touchShown = on;
+  touchControlsEl.classList.toggle('show', on);
+  if (!on) clearTouchInput();
+}
+
+// ---------------- three.js ----------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+renderer.setSize(window.innerWidth, window.innerHeight);
+host.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b1110);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+const CAM_BASE = new THREE.Vector3(0, 170, 0);
+camera.position.copy(CAM_BASE);
+camera.up.set(0, 0, -1);
+camera.lookAt(0, 0, 0);
+
+// 双人模式第二视角
+const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+cam2.position.copy(CAM_BASE);
+cam2.up.set(0, 0, -1);
+cam2.lookAt(0, 0, 0);
+
+// 3D 跟车相机：默认视角，仍保留 2D 俯视作为可切换兜底
+const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+const cam3b = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+const camState = {
+  p1: { x: 0, z: 0 },
+  p2: { x: 0, z: 0 },
+};
+const cam3State = {
+  p1: { x: 0, y: 8, z: -15 },
+  p2: { x: 0, y: 8, z: -15 },
+};
+const cam3Look = new THREE.Vector3();
+
+scene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.25);
+sun.name = 'sun';
+sun.position.set(-60, 120, 45);
+scene.add(sun);
+
+const effects = new DriftEffects(scene);
+const effects2 = new DriftEffects(scene);
+
+// ---------------- 赛道 / 车辆 ----------------
+let track = null;
+let player = null;
+let rival = null;
+let ai = null;
+
+function fitCamera() {
+  if (!track) return;
+  const b = track.bounds;
+  const cx = (b.minX + b.maxX) / 2;
+  const cz = (b.minZ + b.maxZ) / 2;
+  const pad = track.halfWidth + 34;
+  const worldW = b.maxX - b.minX + pad * 2;
+  const worldH = b.maxZ - b.minZ + pad * 2;
+  const aspect = window.innerWidth / window.innerHeight;
+  let fh = worldH;
+  let fw = fh * aspect;
+  if (fw < worldW) {
+    fw = worldW;
+    fh = fw / aspect;
+  }
+  camera.left = -fw / 2;
+  camera.right = fw / 2;
+  camera.top = fh / 2;
+  camera.bottom = -fh / 2;
+  camera.position.set(cx, 170, cz);
+  CAM_BASE.copy(camera.position);
+  camera.updateProjectionMatrix();
+  camState.p1.x = cx;
+  camState.p1.z = cz;
+
+  cam2.left = camera.left;
+  cam2.right = camera.right;
+  cam2.top = camera.top;
+  cam2.bottom = camera.bottom;
+  cam2.position.set(cx, 170, cz);
+  cam2.updateProjectionMatrix();
+  camState.p2.x = cx;
+  camState.p2.z = cz;
+}
+
+/** 3D 跟车视角：相机位于赛车后上方，看向车头前方 */
+function followCamera3D(cam, st, car, dt, snap = false) {
+  if (!car) return;
+  // 隧道内不能再用常规跟车高度：相机在车后上方 7.6m，会直接埋进洞顶山体里。
+  // 进洞前把机位压低拉近，出洞后自动恢复；用 0~1 的混合量做平滑，避免洞门处跳变。
+  const tun = car.track && car.track.inTunnel;
+  let tunTarget = 0;
+  if (tun) {
+    if (tun.call(car.track, car.s + 26) || tun.call(car.track, car.s) || tun.call(car.track, car.s - 20)) tunTarget = 1;
+  }
+  if (snap) st.tun = tunTarget;
+  else st.tun = (st.tun || 0) + (tunTarget - (st.tun || 0)) * (1 - Math.exp(-dt * 6));
+  const t = st.tun || 0;
+
+  const distance = (state.twoPlayer ? 13 : 15.5) * (1 - t) + 10.5 * t;
+  const height = (state.twoPlayer ? 6 : 7.6) * (1 - t) + 3.3 * t;
+  const ahead = (state.twoPlayer ? 6.5 : 7.5) * (1 - t) + 9 * t;
+  const desiredX = car.x - Math.cos(car.heading) * distance;
+  const desiredZ = car.z - Math.sin(car.heading) * distance;
+  // 立体赛道：相机高度要跟着路面抬升，否则上桥后车会"飞出画面顶部"
+  const baseY = car.y || 0;
+
+  if (snap) {
+    st.x = desiredX;
+    st.y = baseY + height;
+    st.z = desiredZ;
+  } else {
+    const k = 1 - Math.exp(-dt * 5);
+    st.x += (desiredX - st.x) * k;
+    st.y += (baseY + height - st.y) * k;
+    st.z += (desiredZ - st.z) * k;
+  }
+
+  cam.position.set(st.x, st.y, st.z);
+  cam.up.set(0, 1, 0);
+  cam3Look.set(car.x + Math.cos(car.heading) * ahead, baseY + 0.9 + 0.25 * (1 - t), car.z + Math.sin(car.heading) * ahead);
+  cam.lookAt(cam3Look);
+}
+
+/** 比赛中的跟随视角（双人模式下每个玩家各一台相机） */
+function followCamera(cam, st, car, dt, snap = false) {
+  if (!car) return;
+  const half = state.twoPlayer ? 0.5 : 1;
+  const aspect = window.innerWidth / (window.innerHeight * half);
+  const viewH = state.twoPlayer ? 96 : 112;
+  const viewW = viewH * aspect;
+  const ahead = Math.min(34, viewW * 0.16);
+  const tx = car.x + Math.cos(car.heading) * ahead;
+  const tz = car.z + Math.sin(car.heading) * ahead;
+
+  if (snap) {
+    st.x = tx;
+    st.z = tz;
+  } else {
+    const k = 1 - Math.exp(-dt * 5);
+    st.x += (tx - st.x) * k;
+    st.z += (tz - st.z) * k;
+  }
+
+  cam.left = -viewW / 2;
+  cam.right = viewW / 2;
+  cam.top = viewH / 2;
+  cam.bottom = -viewH / 2;
+  cam.position.set(st.x, 170, st.z);
+  cam.updateProjectionMatrix();
+  if (cam === camera) CAM_BASE.copy(cam.position);
+}
+
+function buildTrack(def) {
+  if (track) {
+    scene.remove(track.group);
+    track.dispose();
+  }
+  // 原来只把 mesh 从场景摘掉，不释放它自带的 4 个材质 + 10 来个几何，
+  // 每换一次赛道/每重开一局都漏一份 GPU 资源。
+  if (player) { scene.remove(player.mesh); player.dispose(); }
+  if (rival) { scene.remove(rival.mesh); rival.dispose(); }
+
+  def = hardenDef(def);
+  track = new Track(def);
+  scene.add(track.group);
+  // 主题天空 / 雾 / 2D 视角下的空中结构可见性
+  track.applyEnvironment(scene);
+  track.setViewMode(state.view);
+
+  const mods = aggregateMods(save.ownedItems);
+  const applyMods = (base) => ({
+    ...base,
+    maxSpeed: base.maxSpeed * (1 + mods.speed),
+    accel: base.accel * (1 + mods.accel),
+    grip: base.grip * (1 + mods.grip),
+    driftGrip: Math.min(0.95, base.driftGrip * (1 + mods.drift)),
+    driftSteer: base.driftSteer * (1 + mods.drift),
+    stabilityMult: Math.max(0.1, base.stabilityMult * (1 - mods.stability)),
+    shield: mods.shield,
+  });
+
+  const playerSpec = applyMods(CARS[state.carIndex]);
+  let rivalIndex;
+  if (state.twoPlayer) {
+    rivalIndex = state.carIndex2;
+  } else {
+    // 对手按"与玩家同档"的性能带挑选。原来是无条件全表随机：38 台车极速
+    // 235~420km/h，同一难度下有时遇到慢 150km/h 的车、有时遇到快 150km/h 的车，
+    // 比赛强度完全不可控。难度越高，容许的性能差距越窄。
+    const band = [0.16, 0.11, 0.07, 0.04][state.difficulty - 1] ?? 0.1;
+    const pTop = playerSpec.topKmh || 300;
+    const pool = [];
+    CARS.forEach((c, i) => {
+      if (i === state.carIndex) return;
+      if (Math.abs((c.topKmh || 300) - pTop) <= pTop * band) pool.push(i);
+    });
+    rivalIndex = pool.length
+      ? pool[Math.floor(Math.random() * pool.length)]
+      : (state.carIndex + 1) % CARS.length;
+  }
+
+  const rivalBase = CARS[rivalIndex];
+  player = new Car(track, playerSpec, true, driveModeFor(CARS[state.carIndex]));
+  rival = new Car(track, state.twoPlayer ? applyMods(rivalBase) : rivalBase, false,
+    state.twoPlayer ? driveModeFor(rivalBase) : 'drift');
+  scene.add(player.mesh, rival.mesh);
+  // 难度配速：原表 {1:0.97 … 4:0.77} 是反的 —— "新手"匹配最快的 AI，
+  // "大师"反而最慢。改为随难度单调递增（1.0 为速度曲线上限，再高会顶不住弯道抓地力）。
+  const diffPace = { 1: 0.80, 2: 0.88, 3: 0.94, 4: 1.0 }[state.difficulty] || 0.88;
+  ai = new AIController(track, state.mode === 'campaign' ? 0.9 : diffPace);
+  player.reset(track.startS - 14, -4.2);
+  rival.reset(track.startS - 14, 4.2);
+
+  dotsEl.innerHTML = track.gateFractions.map(() => '<i></i>').join('');
+  hud2DotsEl.innerHTML = track.gateFractions.map(() => '<i></i>').join('');
+  trackNameEl.textContent = def.name;
+  hud2TrackEl.textContent = def.name;
+
+  effects.reset();
+  effects2.reset();
+  buildMinimap();
+  fitCamera();
+  resize();
+}
+
+window.addEventListener('resize', () => resize());
+function resize() {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  // 窗口拖到不同 DPR 的显示器后 pixelRatio 会变，原版只在启动时设一次，画面会糊
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+  if (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished') {
+    followCamera(camera, camState.p1, player, 0, true);
+    if (state.twoPlayer) followCamera(cam2, camState.p2, rival, 0, true);
+  } else {
+    fitCamera();
+  }
+}
+
+// ---------------- 输入 ----------------
+const keys1 = new Set();
+const keys2 = new Set();
+let P1_KEYS = {};
+let P2_KEYS = {};
+const P2_NUMPAD_ALIASES = { Digit1: 'Numpad1', Digit2: 'Numpad2', Digit3: 'Numpad3' };
+let pressing = null; // 正在录入的键位 { player, action }
+
+function rebuildKeys() {
+  P1_KEYS = {};
+  P2_KEYS = {};
+  for (const [action, code] of Object.entries(save.settings.keybinds.p1)) {
+    if (code) P1_KEYS[code] = action;
+  }
+  for (const [action, code] of Object.entries(save.settings.keybinds.p2)) {
+    if (code) P2_KEYS[code] = action;
+    const numpadAlias = P2_NUMPAD_ALIASES[code];
+    if (numpadAlias && !P1_KEYS[numpadAlias] && !P2_KEYS[numpadAlias]) P2_KEYS[numpadAlias] = action;
+  }
+}
+rebuildKeys();
+// 单人模式下方向键也能开车
+const SOLO_ARROWS = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+};
+
+function handleDriveKey(e, set, map, car) {
+  const action = map[e.code];
+  if (!action) return false;
+  e.preventDefault();
+  if (action === 'reset') {
+    // 长按不重复重置：否则按住 K 会每帧把车拽回起跑线
+    if (e.repeat) return true;
+    if (state.phase === 'racing' && car) {
+      car.resetToTrack();
+      toast('已重置到赛道', 1200);
+    }
+    return true;
+  }
+  set.add(action);
+  return true;
+}
+
+// 只应触发一次的按键：长按时 e.repeat 必须忽略（视角/重开/暂停/氮气）
+const ONESHOT_CODES = new Set([
+  'KeyV', 'Enter', 'NumpadEnter', 'Escape', 'KeyP', 'Space', 'KeyK',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8',
+]);
+
+window.addEventListener('keydown', (e) => {
+  if (pressing) {
+    e.preventDefault();
+    if (e.code !== 'Escape') {
+      const binds = save.settings.keybinds[pressing.player];
+      const old = binds[pressing.action];
+      for (const player of ['p1', 'p2']) {
+        const otherBinds = save.settings.keybinds[player];
+        for (const action of Object.keys(otherBinds)) {
+          const isCurrent = player === pressing.player && action === pressing.action;
+          if (!isCurrent && otherBinds[action] === e.code) otherBinds[action] = old;
+        }
+      }
+      binds[pressing.action] = e.code;
+      rebuildKeys();
+      persist();
+    }
+    pressing = null;
+    renderKeys();
+    return;
+  }
+  // 长按只响应一次的动作（视角 / 重开 / 暂停 / 选车 / 氮气）——否则按住 V 视角狂闪
+  if (e.repeat && ONESHOT_CODES.has(e.code)) return;
+  if (state.phase === 'settings' || state.phase === 'shop' || state.phase === 'campaign') return;
+  if (e.code === 'KeyV' && !P1_KEYS.KeyV && !P2_KEYS.KeyV) {
+    state.view = state.view === '3d' ? '2d' : '3d';
+    if (track) track.setViewMode(state.view);
+    toast(state.view === '3d' ? '已切换：3D 跟车视角' : '已切换：2D 俯视视角', 1300);
+    e.preventDefault();
+    return;
+  }
+  // 暂停菜单：W/S（或方向键）移动光标，Enter 确认
+  if (paused) {
+    if (e.code === 'KeyS' || e.code === 'ArrowDown') {
+      movePauseSelection(1);
+      e.preventDefault();
+      return;
+    }
+    if (e.code === 'KeyW' || e.code === 'ArrowUp') {
+      movePauseSelection(-1);
+      e.preventDefault();
+      return;
+    }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      activatePauseSelection();
+      e.preventDefault();
+      return;
+    }
+    if (e.code === 'Escape' || e.code === 'KeyP' || e.code === 'Space') {
+      togglePause();
+      e.preventDefault();
+      return;
+    }
+    return;
+  }
+  // 比赛按键优先于暂停 / 重开快捷键，确保自定义 Space 等键位可用。
+  if (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished') {
+    if (handleDriveKey(e, keys1, P1_KEYS, player)) return;
+    if (state.twoPlayer) {
+      if (handleDriveKey(e, keys2, P2_KEYS, rival)) return;
+    } else if (handleDriveKey(e, keys1, SOLO_ARROWS, player)) return;
+  }
+  // 氮气：P1 = U，P2 = 小键盘 0（双人各自独立；已被自定义占用时不触发）
+  if (state.phase === 'countdown' || state.phase === 'racing') {
+    if (e.code === 'KeyU' && !P1_KEYS.KeyU) { keys1.add('nitro'); e.preventDefault(); return; }
+    if (state.twoPlayer && e.code === 'Numpad0' && !P2_KEYS.Numpad0) { keys2.add('nitro'); e.preventDefault(); return; }
+  }
+  if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (state.phase === 'garage') confirmCar();
+    else if (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished') restart();
+    return;
+  }
+  if (e.code === 'Space' || e.code === 'KeyP' || e.code === 'Escape') {
+    togglePause();
+    e.preventDefault();
+    return;
+  }
+  if (state.phase === 'select') {
+    // 10 条内置赛道：1–9 对应前 9 条，第 10 条用 0
+    const idx = {
+      Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4,
+      Digit6: 5, Digit7: 6, Digit8: 7, Digit9: 8, Digit0: 9,
+    }[e.code];
+    if (idx !== undefined && TRACK_DEFS[idx]) chooseTrack(TRACK_DEFS[idx]);
+    return;
+  }
+  if (state.phase === 'garage') {
+    const idx = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit7: 6, Digit8: 7 }[e.code];
+    if (idx !== undefined && CARS[idx]) selectCar(idx);
+  }
+});
+window.addEventListener('keyup', (e) => {
+  const a = P1_KEYS[e.code] || (!state.twoPlayer && SOLO_ARROWS[e.code]);
+  if (a) keys1.delete(a);
+  const b = P2_KEYS[e.code];
+  if (b) keys2.delete(b);
+  if (e.code === 'KeyU') keys1.delete('nitro');
+  if (e.code === 'Numpad0') keys2.delete('nitro');
+});
+window.addEventListener('blur', () => {
+  keys1.clear();
+  keys2.clear();
+  clearTouchInput();
+});
+renderer.domElement.addEventListener('pointerdown', () => window.focus());
+
+function inputFrom(set, touch) {
+  const has = (action) => set.has(action) || (!!touch && touch.has(action));
+  return {
+    throttle: has('up') ? 1 : 0,
+    brake: has('down') || has('brake') ? 1 : 0,
+    steer: (has('right') ? 1 : 0) - (has('left') ? 1 : 0),
+    handbrake: has('hand'),
+    nitro: has('nitro'),
+  };
+}
+
+// ---------------- 比赛状态 ----------------
+const state = {
+  phase: 'garage', // garage | select | generated | editor | countdown | racing | finished
+  carIndex: 0,
+  carIndex2: 1,
+  activeSlot: 0,
+  twoPlayer: false,
+  view: '3d', // 3d | 2d
+  mode: 'free',
+  difficulty: 2, // free | campaign | duel
+  campaignLevel: 0,
+  campaignTargets: null,
+  campaignStars: 0,
+  countdown: 3,
+  lastCount: 3,
+  time: 0,
+  time2: 0, // 双人时 P2 的独立计时，各自冲线即冻结
+  raceStartMs: 0, // 真实时钟起点（performance.now），0 表示尚未起跑
+  pausedMs: 0, // 累计暂停时长，恢复时补偿给时钟
+  pauseAt: 0,
+  lapsDone: 0,
+  lapsDone2: 0, // 双人时 P2 已完成的圈数（只用于圈速提示）
+  gatesPassed: 0,
+  lapStartTime: 0,
+  lapStartTime2: 0,
+  bestLap: null,
+  shake: 0,
+  wrongWay: 0,
+  finalRank: 1,
+  playerBehind: false, // 用于近距离超车积攒氮气
+};
+
+let msgTimer = null;
+let toastTimer = null;
+let paused = false;
+let camSnap = true;
+// 生成赛道列表缓存。原版从未声明此变量，严格模式（ES Module）下赋值会直接抛
+// ReferenceError，"重新生成赛道"按钮因此彻底失效。必须在任何读写之前声明。
+let genCache = null;
+
+const UI_PHASES = ['garage', 'select', 'generated', 'editor', 'settings', 'shop', 'campaign'];
+
+function togglePause() {
+  if (state.phase === 'finished' || UI_PHASES.includes(state.phase)) return;
+  paused = !paused;
+  pauseEl.classList.toggle('hidden', !paused);
+  if (paused) {
+    // 计时用真实时钟，暂停期间必须把这段时间补回去，否则暂停越久圈速越慢
+    state.pauseAt = performance.now();
+    keys1.clear();
+    keys2.clear();
+    document.getElementById('pause-settings').style.display = state.twoPlayer ? 'none' : '';
+    pauseIndex = 0;
+    renderPauseSelection();
+    if (typeof resetExitButton === 'function') resetExitButton();
+    audio.updateEngine(0, 100, false);
+  } else if (state.pauseAt) {
+    state.pausedMs += performance.now() - state.pauseAt;
+    state.pauseAt = 0;
+  }
+}
+
+// 比赛真实用时（秒）。与帧率完全解耦：低帧率不再"时钟走得慢"而刷出更快的圈速。
+function raceClock() {
+  if (!state.raceStartMs) return 0;
+  return Math.max(0, (performance.now() - state.raceStartMs - state.pausedMs) / 1000);
+}
+
+// ---------------- 暂停菜单光标 ----------------
+const PAUSE_BTN_IDS = ['pause-resume', 'pause-restart', 'pause-settings', 'pause-exit'];
+let pauseIndex = 0;
+
+function pauseButtons() {
+  return PAUSE_BTN_IDS.map((id) => document.getElementById(id)).filter(Boolean);
+}
+
+function visiblePauseButtons() {
+  const list = pauseButtons();
+  return list.filter((b) => b.style.display !== 'none' && !b.classList.contains('hidden'));
+}
+
+function renderPauseSelection() {
+  const list = visiblePauseButtons();
+  if (!list.length) return;
+  pauseIndex = ((pauseIndex % list.length) + list.length) % list.length;
+  pauseButtons().forEach((b) => b.classList.toggle('sel', list[pauseIndex] === b));
+}
+
+function movePauseSelection(delta) {
+  const list = visiblePauseButtons();
+  if (!list.length) return;
+  pauseIndex = (pauseIndex + delta + list.length) % list.length;
+  renderPauseSelection();
+}
+
+function activatePauseSelection() {
+  const btn = visiblePauseButtons()[pauseIndex];
+  if (btn) btn.click();
+}
+
+function showMsg(text, duration = 900) {
+  msgEl.textContent = text;
+  msgEl.classList.remove('show');
+  void msgEl.offsetWidth;
+  msgEl.classList.add('show');
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => msgEl.classList.remove('show'), duration);
+}
+
+// 每圈用时：显示在各自 HUD 时间条下方的小提示里（1=P1，2=P2）
+const lapSplitTimers = [null, null];
+function showLapSplit(slot, lapNo, time) {
+  const el = slot === 2 ? lapSplit2El : lapSplit1El;
+  if (!el) return;
+  el.innerHTML = `第 ${lapNo} 圈<b>${fmt(time)}</b>`;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(lapSplitTimers[slot - 1]);
+  lapSplitTimers[slot - 1] = setTimeout(() => el.classList.remove('show'), 2400);
+}
+function clearLapSplits() {
+  [lapSplit1El, lapSplit2El].forEach((el) => { if (el) el.classList.remove('show'); });
+  lapSplitTimers.forEach((t) => clearTimeout(t));
+}
+
+function toast(text, duration = 1600) {
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+}
+
+const driftTimers = new WeakMap();
+function showDriftReward(el, text) {
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(driftTimers.get(el));
+  driftTimers.set(el, setTimeout(() => el.classList.remove('show'), 1500));
+}
+
+/** 尾流 / 贴身缠斗：紧跟前车获得推进，并排时轻微吸附 */
+function applyDraft(car, other, dt) {
+  if (!car) return;
+  car.drafting = false;
+  if (!other || car.finished || other.finished) return;
+  const dx = other.x - car.x;
+  const dz = other.z - car.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 4 || dist > 26) return;
+  const fx = Math.cos(car.heading), fz = Math.sin(car.heading);
+  const rx = -Math.sin(car.heading), rz = Math.cos(car.heading);
+  const ahead = (dx * fx + dz * fz) / dist; // 1 = 正前方
+  const fwd = car.vx * fx + car.vz * fz;
+  // 尾流：车头前方锥形内、方向接近、自身有速度
+  if (ahead > 0.7 && Math.cos(other.heading - car.heading) > 0.85 && fwd > 8) {
+    const strength = Math.min(1, (1 - (dist - 4) / 22) * ((ahead - 0.7) / 0.3));
+    const push = (6 + 4 * strength) * dt;
+    car.vx += fx * push;
+    car.vz += fz * push;
+    car.drafting = true;
+  }
+  // 并排贴身：向对手所在车道轻微吸附，增加缠斗感
+  if (Math.abs(ahead) < 0.4 && dist < 11) {
+    const side = dx * rx + dz * rz;
+    const pull = Math.sign(side) * 2.0 * (1 - dist / 12) * dt;
+    car.vx += rx * pull;
+    car.vz += rz * pull;
+  }
+}
+
+function fmt(t) {
+  // 用整数厘秒运算，避免 59.996 → "0:60.00" 这类进位错误
+  const cs = Math.max(0, Math.round((+t || 0) * 100));
+  const m = Math.floor(cs / 6000);
+  const s = (cs % 6000) / 100;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(2)}`;
+}
+
+function triggerFlash() {
+  flashEl.classList.remove('hit');
+  void flashEl.offsetWidth;
+  flashEl.classList.add('hit');
+}
+
+// ---------------- HUD ----------------
+const hudCache = {};
+function setText(el, key, text) {
+  if (hudCache[key] === text) return;
+  hudCache[key] = text;
+  el.textContent = text;
+}
+function setHTML(el, key, html) {
+  if (hudCache[key] === html) return;
+  hudCache[key] = html;
+  el.innerHTML = html;
+}
+
+function currentRank() {
+  if (state.phase === 'finished') return state.finalRank;
+  if (rival.finished) return 2;
+  return rival.traveled > player.traveled + 0.01 ? 2 : 1;
+}
+
+function updateHUD() {
+  if (!track || !player) return;
+  setText(timeEl, 'time', fmt(state.time));
+  setHTML(rankEl, 'rank', `${currentRank()}<span>/2</span>`);
+  const laps = track.def.laps;
+  const lap = Math.min(laps, Math.max(1, state.lapsDone + 1));
+  setHTML(lapEl, 'lap', `${lap}<span>/${laps}</span>`);
+  setText(speedEl, 'speed', String(Math.round(Math.abs(player.groundSpeed ?? player.speed) * 3.6)));
+
+  if (hudCache.gates !== state.gatesPassed) {
+    hudCache.gates = state.gatesPassed;
+    Array.from(dotsEl.children).forEach((dot, i) => {
+      dot.classList.toggle('on', i < state.gatesPassed);
+    });
+  }
+
+  // 地面状态：沙地/草地是赛道内的合法区域（沙地在路肩内侧），
+  // 但低机位下极易被误看成"已经开出场外"。明确标出来，消除误判。
+  if (surfaceEl) {
+    const surf = player.onGrass ? 'grass' : player.onSand ? 'sand' : '';
+    if (hudCache.surface !== surf) {
+      hudCache.surface = surf;
+      surfaceEl.textContent = surf === 'grass' ? '草地' : surf === 'sand' ? '沙地' : '';
+      surfaceEl.classList.toggle('show', !!surf);
+      surfaceEl.classList.toggle('sand', surf === 'sand');
+      surfaceEl.classList.toggle('grass', surf === 'grass');
+    }
+  }
+
+  const showWrong = state.wrongWay > 0.45;
+  if (hudCache.wrong !== showWrong) {
+    hudCache.wrong = showWrong;
+    wrongEl.classList.toggle('show', showWrong);
+  }
+  const showLock = player.lostControl;
+  if (hudCache.lock !== showLock) {
+    hudCache.lock = showLock;
+    lockEl.classList.toggle('show', showLock);
+  }
+
+  if (state.twoPlayer && rival) {
+    const laps = track.def.laps;
+    const P = track.lapDistance || track.length;
+    const t = Math.max(0, rival.traveled);
+    const lap = Math.min(laps, Math.floor(t / P) + 1);
+    const frac = (t - Math.floor(t / P) * P) / P;
+    let cp = 0;
+    for (const f of track.gateFractions) if (frac >= f) cp += 1;
+
+    setText(hud2TimeEl, 'h2time', fmt(state.twoPlayer ? state.time2 : state.time));
+    setHTML(hud2RankEl, 'h2rank', `${3 - currentRank()}<span>/2</span>`);
+    setHTML(hud2LapEl, 'h2lap', `${lap}<span>/${laps}</span>`);
+    setText(hud2SpeedEl, 'h2speed', String(Math.round(Math.abs(rival.groundSpeed ?? rival.speed) * 3.6)));
+
+    if (hudCache.h2gates !== cp) {
+      hudCache.h2gates = cp;
+      Array.from(hud2DotsEl.children).forEach((dot, i) => dot.classList.toggle('on', i < cp));
+    }
+  }
+
+  // 氮气条：只在数值变化时写 DOM。原版每帧无条件写 style.width 与 classList，
+  // 60fps 下持续触发样式重算，是 HUD 里最贵的一处。
+  const readyMin = CAR_SPEC.nitroReadyMin;
+  const paintNitro = (car, bar, label, key) => {
+    if (!car || !bar) return;
+    const mode = car.driveMode === 'grip' ? 'grip' : 'drift';
+    if (label && hudCache[key + '.m'] !== mode) {
+      hudCache[key + '.m'] = mode;
+      label.innerHTML = mode === 'grip' ? '电量' : 'N<sub>2</sub>O';
+      // 触控按钮跟随跑法换名，保持"氮气/电量"一致
+      if (TOUCH_UI && touchNitroBtn && car === player) {
+        touchNitroBtn.textContent = mode === 'grip' ? '电量' : '氮气';
+      }
+    }
+    const pct = Math.round(Math.max(0, Math.min(100, car.nitro)));
+    if (hudCache[key + '.w'] !== pct) {
+      hudCache[key + '.w'] = pct;
+      bar.style.width = pct + '%';
+    }
+    const active = !!(car.nitroActive && car.nitroBoosting);
+    if (hudCache[key + '.a'] !== active) {
+      hudCache[key + '.a'] = active;
+      bar.classList.toggle('active', active);
+    }
+    // 3% 回差：刚过阈值时不会来回闪
+    const lit = hudCache[key + '.r'] ? pct >= readyMin - 3 : pct >= readyMin;
+    if (hudCache[key + '.r'] !== lit) {
+      hudCache[key + '.r'] = lit;
+      bar.classList.toggle('ready', lit);
+    }
+  };
+  paintNitro(player, nitroBarEl, nitroLabelEl, 'nitro1');
+  if (state.twoPlayer && rival) paintNitro(rival, nitroBar2El, nitroLabel2El, 'nitro2');
+
+  // 漂移角度表（分区颜色 + 角度数值 + 目标角度游标）
+  const updateDial = (car, dial, val, needle, tgt, key) => {
+    if (!car || !dial) return;
+    const deg = Math.round(Math.max(0, Math.min(180, car.slipDeg || 0)));
+    const target = Math.round(Math.max(0, Math.min(180, car.driftTargetDeg ?? 30)));
+    const drifting = !!car.drifting;
+    const hit = drifting && Math.abs(deg - target) <= 6;
+    const zone = !drifting ? 'none'
+      : deg < 30 ? 'green'
+      : deg < 60 ? 'yellow'
+      : deg <= 100 ? 'red' : 'over';
+    if (hudCache[key + '.show'] !== drifting) {
+      hudCache[key + '.show'] = drifting;
+      dial.classList.toggle('show', drifting);
+    }
+    if (hudCache[key + '.zone'] !== zone) {
+      hudCache[key + '.zone'] = zone;
+      dial.classList.toggle('zone-green', zone === 'green');
+      dial.classList.toggle('zone-yellow', zone === 'yellow');
+      dial.classList.toggle('zone-red', zone === 'red');
+      dial.classList.toggle('zone-over', zone === 'over');
+    }
+    if (hudCache[key + '.hit'] !== hit) {
+      hudCache[key + '.hit'] = hit;
+      dial.classList.toggle('in-target', hit);
+    }
+    if (needle && hudCache[key + '.needle'] !== target) {
+      hudCache[key + '.needle'] = target;
+      needle.style.transform = `rotate(${target - 90}deg)`;
+    }
+    if (val && hudCache[key + '.deg'] !== deg) {
+      hudCache[key + '.deg'] = deg;
+      val.textContent = deg + '°';
+    }
+    const label = hit ? `目标 ${target}° ✓` : `目标 ${target}°`;
+    if (tgt && hudCache[key + '.tgt'] !== label) {
+      hudCache[key + '.tgt'] = label;
+      tgt.textContent = label;
+    }
+  };
+  updateDial(player, driftDialEl, driftValEl, driftTargetEl, driftTgtEl, 'dial1');
+  if (state.twoPlayer) updateDial(rival, driftDial2El, driftVal2El, driftTarget2El, driftTgt2El, 'dial2');
+}
+
+// ---------------- 小地图 ----------------
+// 两张图共用同一份底图（miniBase）与同一套坐标变换（miniT），
+// 第二张只多做一次 drawImage + 两个圆点，不产生第二份离屏画布。
+const miniCtx = miniCanvas.getContext('2d');
+const miniCtx2 = miniCanvas2 ? miniCanvas2.getContext('2d') : null;
+const MINI_DPR = 2;
+const MINI_W = 200;
+const MINI_H = 140;
+let miniBase = null;
+let miniT = null;
+
+function sizeMiniCanvas(canvas) {
+  if (!canvas) return;
+  canvas.width = MINI_W * MINI_DPR;
+  canvas.height = MINI_H * MINI_DPR;
+}
+
+function buildMinimap() {
+  sizeMiniCanvas(miniCanvas);
+  sizeMiniCanvas(miniCanvas2);
+  miniBase = document.createElement('canvas');
+  miniBase.width = MINI_W * MINI_DPR;
+  miniBase.height = MINI_H * MINI_DPR;
+
+  const ctx = miniBase.getContext('2d');
+  const b = track.bounds;
+  const pad = 12 * MINI_DPR;
+  const scale = Math.min(
+    (miniBase.width - pad * 2) / (b.maxX - b.minX || 1),
+    (miniBase.height - pad * 2) / (b.maxZ - b.minZ || 1)
+  );
+  const ox = (miniBase.width - (b.maxX - b.minX) * scale) / 2;
+  const oy = (miniBase.height - (b.maxZ - b.minZ) * scale) / 2;
+  miniT = { scale, ox, oy, minX: b.minX, minZ: b.minZ };
+
+  const path = new Path2D();
+  track.samples.forEach((p, i) => {
+    const x = ox + (p.x - b.minX) * scale;
+    const y = oy + (p.z - b.minZ) * scale;
+    if (i === 0) path.moveTo(x, y);
+    else path.lineTo(x, y);
+  });
+  if (track.closed) path.closePath();
+
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(4, 10, 12, 0.9)';
+  ctx.lineWidth = 11 * MINI_DPR;
+  ctx.stroke(path);
+  ctx.strokeStyle = 'rgba(150, 200, 215, 0.4)';
+  ctx.lineWidth = 6 * MINI_DPR;
+  ctx.stroke(path);
+
+  const sp = track.at(track.startS);
+  const sx = ox + (sp.x - b.minX) * scale;
+  const sy = oy + (sp.z - b.minZ) * scale;
+  ctx.fillStyle = '#f2f5f8';
+  ctx.fillRect(sx - 2.5 * MINI_DPR, sy - 2.5 * MINI_DPR, 5 * MINI_DPR, 5 * MINI_DPR);
+
+  track.gates.forEach((g) => {
+    const p = track.at(g.s);
+    const px = ox + (p.x - b.minX) * scale;
+    const py = oy + (p.z - b.minZ) * scale;
+    ctx.beginPath();
+    ctx.arc(px, py, 2.4 * MINI_DPR, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(53, 224, 255, 0.85)';
+    ctx.fill();
+  });
+}
+
+// 显式传入 ctx，不再依赖全局 miniCtx（否则两张图画到同一处）
+function miniDot(ctx, x, z, color, r, ring) {
+  if (!miniT || !ctx) return;
+  const px = miniT.ox + (x - miniT.minX) * miniT.scale;
+  const py = miniT.oy + (z - miniT.minZ) * miniT.scale;
+  ctx.beginPath();
+  ctx.arc(px, py, r * MINI_DPR, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  if (ring) {
+    // 白色细环 = "这是你自己"，灰度或色弱环境下也能区分
+    ctx.lineWidth = 1.6 * MINI_DPR;
+    ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+    ctx.stroke();
+  }
+}
+
+function drawMiniInto(ctx, canvas, self, other, selfColor, otherColor) {
+  if (!ctx || !canvas || !miniBase || !miniT) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(miniBase, 0, 0);
+  if (other) miniDot(ctx, other.x, other.z, otherColor, 3.4, false);
+  if (self) miniDot(ctx, self.x, self.z, selfColor, 4.6, true);
+}
+
+function drawMinimap() {
+  if (!player || !rival) return;
+  // P1 图：自己是红色（与 P1 徽标同色），对手蓝色
+  drawMiniInto(miniCtx, miniCanvas, player, rival, '#ff4d5e', '#4dabf7');
+  // P2 图：自己是蓝色，对手红色（两张图各画各的，不是互相拷贝）
+  if (state.twoPlayer) drawMiniInto(miniCtx2, miniCanvas2, rival, player, '#4dabf7', '#ff4d5e');
+}
+
+function setMinimapVisible(on) {
+  if (minimap1El) minimap1El.classList.toggle('hidden', !on);
+  if (minimap2El) minimap2El.classList.toggle('hidden', !on || !state.twoPlayer);
+}
+
+// ---------------- 选车 ----------------
+function hexColor(n) {
+  return `#${n.toString(16).padStart(6, '0')}`;
+}
+
+function driveModeFor(car) {
+  const selected = save.settings.driveModes[car.id];
+  if (selected === 'drift' || selected === 'grip') return selected;
+  return car.recommendedMode === 'grip' ? 'grip' : 'drift';
+}
+
+function renderDriveModePicker(el, car, refresh) {
+  if (!el) return;
+  const mode = driveModeFor(car);
+  const recommended = car.recommendedMode === 'grip' ? '抓地' : '漂移';
+  const description = mode === 'grip'
+    ? '禁漂，行驶中刹车/手刹充电，氮气键释放加速。'
+    : `手刹+方向（≤0.7s）起漂，反打 ${car.driftHold.toFixed(2)}s 后退出。`;
+  el.innerHTML = `
+    <div class="drive-mode-head"><span>跑法选择</span><b class="drive-mode-recommend">推荐${recommended}</b></div>
+    <div class="drive-mode-buttons">
+      <button type="button" class="drive-mode-btn ${mode === 'drift' ? 'active' : ''}" data-mode="drift" aria-pressed="${mode === 'drift'}">漂移跑法</button>
+      <button type="button" class="drive-mode-btn ${mode === 'grip' ? 'active' : ''}" data-mode="grip" aria-pressed="${mode === 'grip'}">抓地跑法</button>
+    </div>
+    <div class="drive-mode-desc">${description}</div>`;
+  el.querySelectorAll('[data-mode]').forEach((btn) => {
+    btn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      save.settings.driveModes[car.id] = btn.dataset.mode;
+      persist();
+      refresh();
+    });
+  });
+}
+
+function carMetricsHtml(car) {
+  return `
+    <div><span>极速（${car.grades.top}）</span><b>${Math.round(car.topKmh)} km/h</b></div>
+    <div><span>加速（${car.grades.accel}）</span><b>0-100 ${car.zeroTo100.toFixed(2)} s</b></div>
+    <div><span>转向（${car.grades.steer}）</span><b>${car.grip.toFixed(1)} m/s²</b></div>
+    <div><span>漂移（${car.grades.drift}）</span><b>抓地保留 ${Math.round(car.driftGrip * 100)}%</b></div>
+    <div><span>稳定（${car.grades.stable}）</span><b>打滑率 ×${car.stabilityMult.toFixed(2)}</b></div>
+  `;
+}
+
+function makeCarItem(car, i, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'car-item';
+  btn.dataset.index = String(i);
+  const locked = !isCarOwned(car);
+  if (locked) btn.classList.add('locked');
+  btn.innerHTML = `
+    <span class="car-dot" style="background:${hexColor(car.color)};box-shadow:0 0 8px ${hexColor(car.color)}88"></span>
+    <span class="car-sil">${silhouetteSvg(car.type, car.color)}</span>
+    <span class="meta">
+      <b>${car.name}</b>
+      <span>极速 ${car.grades.top} · 加速 ${car.grades.accel} · 稳定 ${car.grades.stable} · 推荐${car.recommendedMode === 'grip' ? '抓地' : '漂移'}</span>
+    </span>
+    <span class="car-type-badge">${(CAR_TYPES[car.type] || CAR_TYPES.hypercar).cn}</span>
+    ${locked ? `<span class="lock">${car.price} 金币</span>` : ''}
+  `;
+  btn.addEventListener('click', () => {
+    if (!isCarOwned(car)) {
+      toast('请先在商店购买该车', 1500);
+      openShop();
+      return;
+    }
+    onClick();
+  });
+  return btn;
+}
+
+function buildCarList() {
+  // 副标题跟随实际车数，避免"8 台超跑"这类过期文案
+  const sub = document.querySelector('#garage .select-head .sub');
+  if (sub) sub.textContent = `SELECT MACHINE · ${CARS.length} 台超跑`;
+  carListEl.innerHTML = '';
+  carListDuoEl.innerHTML = '';
+  CARS.forEach((car, i) => {
+    carListEl.appendChild(makeCarItem(car, i, () => selectCar(i)));
+    carListDuoEl.appendChild(makeCarItem(car, i, () => assignCar(i)));
+  });
+}
+
+// ---------------- 车库 3D 车模预览 ----------------
+const previewBox = document.getElementById('car-preview');
+let pvRenderer = null, pvScene = null, pvCam = null, pvMesh = null;
+
+function ensurePreview() {
+  if (!previewBox) return;
+  if (!pvRenderer) {
+    pvRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    pvRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+    previewBox.appendChild(pvRenderer.domElement);
+    pvScene = new THREE.Scene();
+    pvScene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.2));
+    const pvSun = new THREE.DirectionalLight(0xffffff, 1.2);
+    pvSun.position.set(-40, 80, 30);
+    pvScene.add(pvSun);
+    pvCam = new THREE.PerspectiveCamera(32, 2, 0.1, 100);
+    pvCam.position.set(6.2, 4.2, 6.2);
+    pvCam.lookAt(0, 0.3, 0);
+  }
+  const w = previewBox.clientWidth;
+  const h = previewBox.clientHeight;
+  if (w > 0 && h > 0) {
+    pvRenderer.setSize(w, h);
+    pvCam.aspect = w / h;
+    pvCam.updateProjectionMatrix();
+  }
+}
+
+function setPreviewCar(car) {
+  ensurePreview();
+  if (!pvScene) return;
+  if (pvMesh) {
+    // 预览车模同样要释放，否则每选一次车就漏一整套车模几何/材质
+    const geos = new Set();
+    const mats = new Set();
+    pvMesh.traverse((obj) => {
+      if (obj.geometry) geos.add(obj.geometry);
+      if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+      else if (obj.material) mats.add(obj.material);
+    });
+    geos.forEach((g) => g.dispose());
+    mats.forEach((m) => m.dispose());
+    pvScene.remove(pvMesh);
+  }
+  pvMesh = buildCarModel(car.color, car.accent, car.type, car.id, car.variant);
+  pvScene.add(pvMesh);
+}
+
+(function previewLoop() {
+  requestAnimationFrame(previewLoop);
+  // offsetParent 为 null 表示预览区处于隐藏状态（双人模式 / 离开车库），跳过渲染
+  if (!pvRenderer || !previewBox || !previewBox.offsetParent) return;
+  if (pvMesh) pvMesh.rotation.y += 0.012;
+  pvRenderer.render(pvScene, pvCam);
+})();
+
+function renderSoloDetail() {
+  const car = CARS[state.carIndex];
+  carNameEl.textContent = car.name;
+  carBrandEl.textContent = car.brand;
+  carRadarEl.innerHTML = radarSvg(car, 280);
+  carMetricsEl.innerHTML = carMetricsHtml(car);
+  renderDriveModePicker(driveModeSoloEl, car, renderSoloDetail);
+  setPreviewCar(car);
+}
+
+/** 双人模式：两套独立五维面板 */
+function renderDuo() {
+  const idxs = [state.carIndex, state.carIndex2];
+  idxs.forEach((idx, slot) => {
+    const car = CARS[idx];
+    duoNameEls[slot].textContent = car.name;
+    duoRadarEls[slot].innerHTML = radarSvg(car, 240);
+    duoMetricsEls[slot].innerHTML = carMetricsHtml(car);
+    renderDriveModePicker(duoModeEls[slot], car, renderDuo);
+    duoCardEls[slot].classList.toggle('active', state.activeSlot === slot);
+  });
+
+  const activeIdx = state.activeSlot === 0 ? state.carIndex : state.carIndex2;
+  const otherIdx = state.activeSlot === 0 ? state.carIndex2 : state.carIndex;
+  Array.from(carListDuoEl.children).forEach((el, idx) => {
+    el.classList.toggle('active', idx === activeIdx);
+    el.classList.toggle('taken', idx === otherIdx);
+  });
+}
+
+function selectCar(i, silent) {
+  state.carIndex = i;
+  Array.from(carListEl.children).forEach((el, idx) => {
+    el.classList.toggle('active', idx === i);
+  });
+  renderSoloDetail();
+  renderDuo();
+  if (!silent) openCarDetail();
+}
+
+/** 窄屏 / 竖屏：选中车辆后展开右侧详情（3D 车模 + 五维图） */
+const garagePanelEl = garageEl.querySelector('.garage-panel');
+const detailBackEl = document.getElementById('car-detail-back');
+function isNarrowGarage() {
+  return window.matchMedia('(max-width: 820px)').matches;
+}
+function openCarDetail() {
+  if (!garagePanelEl || !isNarrowGarage()) return;
+  garagePanelEl.classList.add('detail-open');
+  ensurePreview(); // 详情刚显示，重算 3D 预览画布尺寸
+}
+function closeCarDetail() {
+  if (garagePanelEl) garagePanelEl.classList.remove('detail-open');
+}
+if (detailBackEl) detailBackEl.addEventListener('click', closeCarDetail);
+window.addEventListener('resize', () => {
+  if (!isNarrowGarage()) closeCarDetail();
+});
+
+/** 双人模式下把车分配给当前选中的玩家槽位 */
+function assignCar(i) {
+  if (!state.twoPlayer) {
+    selectCar(i);
+    return;
+  }
+  if (state.activeSlot === 0) {
+    if (state.carIndex2 === i) state.carIndex2 = state.carIndex;
+    state.carIndex = i;
+  } else {
+    if (state.carIndex === i) state.carIndex = state.carIndex2;
+    state.carIndex2 = i;
+  }
+  renderSoloDetail();
+  renderDuo();
+  openCarDetail();
+}
+
+function confirmCar() {
+  garageEl.classList.add('hidden');
+  showTrackSelect();
+}
+
+function showGarage() {
+  state.phase = 'garage';
+  state.mode = 'free';
+  state.campaignTargets = null;
+  clearTouchInput();
+  syncTouchControls();
+  garageEl.classList.remove('hidden');
+  selectEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  settingsEl.classList.add('hidden');
+  shopEl.classList.add('hidden');
+  campaignEl.classList.add('hidden');
+  editorOverlayClose();
+  resultEl.classList.add('hidden');
+  pauseEl.classList.add('hidden');
+  splitHudEl.classList.add('hidden');
+  hud2El.classList.add('hidden');
+  ctrlHint1El.classList.remove('show');
+  ctrlHint2El.classList.remove('show');
+  setMinimapVisible(false);
+  updateCoins();
+  closeCarDetail();
+  fitCamera();
+  ensurePreview(); // 车库显示后重算预览画布尺寸
+}
+
+// ---------------- 赛道选择 ----------------
+let trackListToken = 0;
+function buildTrackList() {
+  // 分帧渲染的令牌：重复调用（切难度）时，上一轮未完成的分帧必须作废，
+  // 否则两轮都会往同一个容器追加卡片，赛道卡会翻倍。
+  const token = ++trackListToken;
+  trackListEl.innerHTML = '';
+  const diff = trackOption('opt-diff', 2);
+  const laps = trackOption('opt-laps', 2) || 2;
+
+  // 入口卡先建好（只建一次，重复调用返回同一节点是安全的）
+  const entryCards = [];
+  {
+    const custom = document.createElement('button');
+    custom.className = 'track-card';
+    custom.type = 'button';
+    custom.innerHTML = `
+      <div class="thumb special">绘制赛道</div>
+      <div class="tinfo">
+        <div class="tname">自定义赛道</div>
+        <div class="tsub">鼠标自由绘制，仅节点数量有要求</div>
+        <div class="tmeta"><span>自由绘制</span></div>
+      </div>
+    `;
+    custom.addEventListener('click', () => openEditor());
+    entryCards.push(custom);
+
+    const gen = document.createElement('button');
+    gen.className = 'track-card';
+    gen.type = 'button';
+    gen.innerHTML = `
+      <div class="thumb special">AI × 30</div>
+      <div class="tinfo">
+        <div class="tname">AI 生成赛道</div>
+        <div class="tsub">以 F1 赛道为模板随机生成 30 条</div>
+        <div class="tmeta"><span>每次不同</span></div>
+      </div>
+    `;
+    gen.addEventListener('click', () => openGenerated());
+    entryCards.push(gen);
+  }
+
+  // 赛道卡与入口卡放进同一条序列，保证顺序稳定：
+  // 原来入口卡是同步 append 的，而赛道卡分帧补渲染，结果入口卡插在第 4、5 位，
+  // 把 9 条赛道从中间截断（3 条 → 2 个入口 → 剩 6 条）。改为统一序列后顺序恒为"赛道在前"。
+  const makers = TRACK_DEFS.map((def, i) => () => {
+    const hd = hardenDef(def, diff);
+    const sum = trackSummary(hd);          // 一次生成同时拿到长度与缩略图
+    const card = document.createElement('button');
+    card.className = 'track-card';
+    card.type = 'button';
+    const stars = '★'.repeat(def.difficulty) + '☆'.repeat(4 - def.difficulty);
+    card.innerHTML = `
+      <div class="thumb">${sum.svg}</div>
+      <div class="tinfo">
+        <div class="tname">${def.name}</div>
+        <div class="tsub">${def.subtitle}</div>
+        <div class="tmeta">
+          <span>${(sum.length / 1000).toFixed(2)} km</span>
+          <span>${laps} 圈</span>
+          <span class="t-width">宽 ${hd.width} m</span>
+        </div>
+        <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
+      </div>
+      <div class="tkey">${i < 9 ? i + 1 : 0}</div>
+    `;
+    card.addEventListener('click', () => chooseTrack(def));
+    return card;
+  }).concat(entryCards.map((el) => () => el));
+
+  // 分帧渲染：前 3 张同步以保证首屏不空，其余按空闲时间分批补齐
+  const mount = (i) => { if (i < makers.length) trackListEl.appendChild(makers[i]()); };
+  const head = Math.min(3, makers.length);
+  for (let i = 0; i < head; i++) mount(i);
+  if (makers.length > head) {
+    let next = head;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 32));
+    const step = () => {
+      // 切换难度会重建列表：令牌不匹配说明本轮已作废，直接停止追加
+      if (token !== trackListToken || !trackListEl.isConnected) return;
+      const batch = Math.min(3, makers.length - next);
+      for (let k = 0; k < batch; k++) mount(next++);
+      if (next < makers.length) idle(step);
+    };
+    idle(step);
+  }
+}
+
+function showTrackSelect() {
+  state.phase = 'select';
+  selectEl.classList.remove('hidden');
+  garageEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  editorOverlayClose();
+  resultEl.classList.add('hidden');
+  pauseEl.classList.add('hidden');
+  splitHudEl.classList.add('hidden');
+  hud2El.classList.add('hidden');
+  ctrlHint1El.classList.remove('show');
+  ctrlHint2El.classList.remove('show');
+  setMinimapVisible(false);
+  buildTrackList();
+  fitCamera();
+}
+
+// ---------------- AI 生成赛道 ----------------
+function renderGenerated(defs) {
+  genListEl.innerHTML = '';
+  const diff = trackOption('opt-diff', 2);
+  defs.forEach((def) => {
+    const card = document.createElement('button');
+    card.className = 'gen-card';
+    card.type = 'button';
+    card.innerHTML = `
+      <div class="thumb">${trackPreview(hardenDef(def, diff), 130, 84)}</div>
+      <div class="gname">${def.name}</div>
+      <div class="gsub">${def.subtitle}</div>
+    `;
+    card.addEventListener('click', () => chooseTrack(def));
+    genListEl.appendChild(card);
+  });
+}
+
+function genTracksList() {
+  if (!Array.isArray(save.genSeen)) save.genSeen = store.get('genSeen', []);
+  const seen = save.genSeen;
+  // 指纹改用控制点几何（O(点数)），不再逐条调用 measureTrack。
+  // 原实现每条赛道都要跑一次完整路径生成，最坏 40 轮 × 30 条 = 1200 次，
+  // 点一下"AI 生成赛道"会冻结数秒。
+  const fp = (d) => {
+    let k = `${d.key || ''}|${d.scale || 1}|`;
+    for (const [x, z] of d.points) k += Math.round(x) + ',' + Math.round(z) + ';';
+    return k;
+  };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const list = generateTracks(Math.floor(Math.random() * 1e6), save.settings.genCount);
+    const keys = list.map(fp);
+    if (new Set(keys).size === keys.length && keys.every((k) => !seen.includes(k))) {
+      save.genSeen = seen.concat(keys).slice(-800);
+      store.set('genSeen', save.genSeen);
+      return list;
+    }
+  }
+  const fallback = generateTracks(Math.floor(Math.random() * 1e6), save.settings.genCount);
+  save.genSeen = seen.concat(fallback.map(fp)).slice(-800);
+  store.set('genSeen', save.genSeen);
+  return fallback;
+}
+
+function openGenerated() {
+  state.phase = 'generated';
+  selectEl.classList.add('hidden');
+  garageEl.classList.add('hidden');
+  generatedEl.classList.remove('hidden');
+  renderGenerated(genTracksList());
+}
+
+// ---------------- 自绘赛道 ----------------
+const editor = new TrackEditor({
+  overlay: editorEl,
+  canvas: document.getElementById('editor-canvas'),
+  status: editorStatusEl,
+  onDone: () => {},
+  onCancel: () => {},
+});
+
+function editorOverlayClose() {
+  editor.close();
+}
+
+/** 把编辑器面板的选项同步到编辑器实例（闭环 / 圈数 / 检查点） */
+function syncEditorOpts() {
+  const closedEl = document.getElementById('ed-closed');
+  const lapsEl = document.getElementById('ed-laps');
+  const gatesEl = document.getElementById('ed-gates');
+  const closed = closedEl ? closedEl.checked : true;
+  if (lapsEl) lapsEl.disabled = !closed;
+  editor.opts = {
+    closed,
+    laps: lapsEl ? Number(lapsEl.value) : 2,
+    gates: gatesEl ? Number(gatesEl.value) : 3,
+  };
+  if (typeof editor.refresh === 'function') editor.refresh();
+}
+
+function openEditor() {
+  state.phase = 'editor';
+  selectEl.classList.add('hidden');
+  garageEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  syncEditorOpts();
+  editor.open();
+}
+
+function finishEditor() {
+  syncEditorOpts();
+  // 编辑器选项同步到赛道系统选项，chooseTrack 统一读取
+  const optLaps = document.getElementById('opt-laps');
+  const optGates = document.getElementById('opt-gates');
+  if (optLaps) optLaps.value = String(editor.opts.laps);
+  if (optGates) optGates.value = String(editor.opts.gates);
+  const def = editor.finish();
+  if (!def) return;
+  editor.close();
+  chooseTrack(def);
+}
+
+// ---------------- 货币 / 设置 / 商店 / 闯关 ----------------
+function updateCoins() {
+  coinsEl.textContent = save.coins;
+  shopCoinsEl.textContent = save.coins;
+  campCoinsEl.textContent = save.coins;
+}
+
+function isCarOwned(car) {
+  return !car.premium || save.ownedCars.includes(car.id);
+}
+
+function keyLabel(code) {
+  if (!code) return '—';
+  const map = {
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+    Space: '空格', ShiftLeft: '左Shift', ShiftRight: '右Shift',
+    ControlLeft: '左Ctrl', ControlRight: '右Ctrl', Semicolon: ';', Comma: ',', Period: '.',
+  };
+  if (map[code]) return map[code];
+  return code.replace('Key', '').replace('Digit', '').replace('Numpad', '小键盘 ');
+}
+
+function renderKeys() {
+  keysGridEl.innerHTML = '';
+  for (const player of ['p1', 'p2']) {
+    const col = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'key-col-title';
+    title.textContent = player === 'p1' ? 'P1 键位' : 'P2 键位';
+    col.appendChild(title);
+    for (const [action, label] of ACTION_LABELS) {
+      const row = document.createElement('div');
+      row.className = 'key-row';
+      const listening = pressing && pressing.player === player && pressing.action === action;
+      const span = document.createElement('span');
+      span.textContent = label;
+      const btn = document.createElement('button');
+      btn.className = 'key-btn' + (listening ? ' listening' : '');
+      btn.textContent = listening ? '按键…' : keyLabel(save.settings.keybinds[player][action]);
+      btn.addEventListener('click', () => {
+        pressing = { player, action };
+        renderKeys();
+      });
+      row.appendChild(span);
+      row.appendChild(btn);
+      col.appendChild(row);
+    }
+    keysGridEl.appendChild(col);
+  }
+}
+
+let settingsReturn = { phase: 'garage', paused: false };
+
+function openSettings() {
+  settingsReturn = { phase: state.phase, paused };
+  state.phase = 'settings';
+  pressing = null;
+  settingsEl.classList.remove('hidden');
+  pauseEl.classList.add('hidden');
+  garageEl.classList.add('hidden');
+  const vol = Math.round(save.settings.volume * 100);
+  document.getElementById('set-volume').value = vol;
+  document.getElementById('set-volume-val').textContent = vol + '%';
+  document.getElementById('set-gen').value = save.settings.genCount;
+  document.getElementById('set-gen-val').textContent = save.settings.genCount;
+  renderKeys();
+}
+
+function closeSettings() {
+  settingsEl.classList.add('hidden');
+  persist();
+  state.phase = settingsReturn.phase;
+  paused = settingsReturn.paused;
+  if (paused) pauseEl.classList.remove('hidden');
+  else if (state.phase === 'garage') garageEl.classList.remove('hidden');
+}
+
+let shopTab = 'items';
+
+function openShop() {
+  state.phase = 'shop';
+  garageEl.classList.add('hidden');
+  shopEl.classList.remove('hidden');
+  renderShop();
+}
+
+function renderShop() {
+  updateCoins();
+  document.getElementById('shop-tab-items').classList.toggle('active', shopTab === 'items');
+  document.getElementById('shop-tab-cars').classList.toggle('active', shopTab === 'cars');
+  shopGridEl.innerHTML = '';
+
+  if (shopTab === 'items') {
+    for (const item of SHOP_ITEMS) {
+      const owned = save.ownedItems.includes(item.id);
+      const can = save.coins >= item.price;
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      card.innerHTML = `
+        <div class="shop-icon" style="background:${item.color}22;color:${item.color};border:1px solid ${item.color}55">${item.icon}</div>
+        <div class="shop-name">${item.name}</div>
+        <div class="shop-desc">${item.desc}</div>
+        <button class="shop-action ${owned ? 'owned' : ''}" ${owned || !can ? 'disabled' : ''}>${owned ? '已拥有' : `购买 ${item.price} 金币`}</button>
+      `;
+      if (!owned && can) {
+        card.querySelector('button').addEventListener('click', () => {
+          save.coins -= item.price;
+          save.ownedItems.push(item.id);
+          persist();
+          updateCoins();
+          renderShop();
+          toast(`${item.name} 已装备（-${item.price} 金币）`, 1400);
+        });
+      }
+      shopGridEl.appendChild(card);
+    }
+    return;
+  }
+
+  for (const car of CARS.filter((c) => c.premium)) {
+    const owned = save.ownedCars.includes(car.id);
+    const can = save.coins >= car.price;
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.innerHTML = `
+      <div class="shop-icon" style="background:${hexColor(car.color)}22;color:${hexColor(car.color)};border:1px solid ${hexColor(car.color)}55">${car.short.slice(0, 1)}</div>
+      <div class="shop-name">${car.name}</div>
+      <div class="shop-desc">极速 ${Math.round(car.topKmh)} km/h · 0-100 ${car.zeroTo100.toFixed(2)}s<br>五维 ${car.grades.top} / ${car.grades.steer} / ${car.grades.drift} / ${car.grades.accel} / ${car.grades.stable}</div>
+      <button class="shop-action ${owned ? 'owned' : ''}" ${owned || !can ? 'disabled' : ''}>${owned ? '已拥有' : `购买 ${car.price} 金币`}</button>
+    `;
+    if (!owned && can) {
+      card.querySelector('button').addEventListener('click', () => {
+        save.coins -= car.price;
+        save.ownedCars.push(car.id);
+        persist();
+        updateCoins();
+        renderShop();
+        buildCarList();
+        selectCar(state.carIndex);
+        toast(`${car.name} 已加入车库`, 1800);
+      });
+    }
+    shopGridEl.appendChild(card);
+  }
+}
+
+const THEME = {
+  monza: '速度圣殿', monaco: '街道迷宫', spa: '红水河', silverstone: '高速风洞', suzuka: '8 字挑战',
+  baku: '城堡直道', singapore: '夜战海湾', interlagos: '起伏之歌', zandvoort: '沙丘狂飙', hungaroring: '连续弯',
+};
+let campaignDefs = null;
+
+function getCampaignDefs() {
+  if (!campaignDefs) {
+    campaignDefs = generateTracks(20260301).map((d, i) => ({
+      ...d,
+      name: `第 ${i + 1} 关 · ${d.name}`,
+      laps: 2,
+    }));
+  }
+  return campaignDefs;
+}
+
+function openCampaign() {
+  state.phase = 'campaign';
+  garageEl.classList.add('hidden');
+  campaignEl.classList.remove('hidden');
+  renderCampaign();
+}
+
+function renderCampaign() {
+  updateCoins();
+  const defs = getCampaignDefs();
+  campGridEl.innerHTML = '';
+  defs.forEach((d, i) => {
+    const stars = save.campaign.stars[i] || 0;
+    const unlocked = i < save.campaign.unlocked;
+    const best = save.campaign.best[i];
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'camp-card' + (unlocked ? '' : ' locked');
+    card.innerHTML = `
+      <div class="cn">第 ${i + 1} 关</div>
+      <div class="ct">${d.name.replace(/^第 \d+ 关 · /, '')}</div>
+      <div class="cs">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+      <div class="cb">${unlocked ? (best ? '最佳 ' + fmt(best) : '未通关') : '未解锁'}</div>
+    `;
+    if (unlocked) card.addEventListener('click', () => startCampaign(i));
+    else card.addEventListener('click', () => toast('先通过上一关解锁', 1400));
+    campGridEl.appendChild(card);
+  });
+}
+
+/** 让 AI 先试跑一圈，用它的完赛时间作为三星线，保证 AI 陪跑强度刚好 */
+function startCampaign(index) {
+  const def = getCampaignDefs()[index];
+  state.mode = 'campaign';
+  state.campaignLevel = index;
+  campaignEl.classList.add('hidden');
+  buildTrack(def);
+
+  const simCar = new Car(track, rival.spec, false);
+  simCar.reset(track.startS - 14, 4.2);
+  const bot = new AIController(track);
+  const dt = 1 / 60;
+  let t = 0;
+  const finishDist = track.def.laps * (track.lapDistance || track.length);
+  while (t < 240 && simCar.traveled < finishDist) {
+    simCar.update(dt, bot.update(dt, simCar, null, t));
+    t += dt;
+  }
+  const base = Math.max(12, t);
+  state.campaignTargets = { three: base * 1.02, two: base * 1.16, one: base * 1.34 };
+  resetRace();
+  toast(`第 ${index + 1} 关 · 三星 ${fmt(state.campaignTargets.three)}`, 2800);
+}
+
+// ---------------- 比赛流程 ----------------
+function trackOption(key, fallback) {
+  const el = document.getElementById(key);
+  if (!el) return fallback;
+  return Number(el.value);
+}
+
+function chooseTrack(def) {
+  garageEl.classList.add('hidden');
+  selectEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  editor.close();
+
+  state.mode = 'free';
+  state.campaignTargets = null;
+  resChange.textContent = '更换赛道';
+
+  const openTrack = def.closed === false;
+  const laps = openTrack ? 1 : Math.max(1, Math.min(5, trackOption('opt-laps', 2) || 2));
+  // 检查点：下拉框选"跟随赛道"时保留赛道自带的 gateFractions。
+  // 原实现无条件用下拉框重建（默认 3 个、等距），内置/生成/自绘赛道精心放置的
+  // 检查点位置全被覆盖，自绘赛道设 5 个也会被打回 3 个。
+  const gateEl = document.getElementById('opt-gates');
+  const gateChoice = !gateEl || gateEl.value === 'follow'
+    ? null
+    : Math.max(0, Math.min(5, Number(gateEl.value) || 0));
+  const inheritGates = gateChoice === null && Array.isArray(def.gateFractions) && def.gateFractions.length > 0;
+  state.difficulty = Math.max(1, Math.min(4, trackOption('opt-diff', 2) || 2));
+  def = {
+    ...def,
+    difficulty: state.difficulty,
+    laps,
+    gateFractions: inheritGates
+      ? def.gateFractions.slice()
+      : Array.from({ length: gateChoice || 0 }, (_, i) => (i + 1) / ((gateChoice || 0) + 1)),
+  };
+
+  buildTrack(def);
+  resetRace();
+}
+
+function resetRace() {
+  player.reset(track.startS - 14, -4.2);
+  rival.reset(track.startS - 14, 4.2);
+  ai.reset();
+  track.resetGates();
+  keys1.clear();
+  keys2.clear();
+  clearTouchInput();
+  effects.reset();
+  effects2.reset();
+
+  state.phase = 'countdown';
+  syncTouchControls(); // 阶段已切到倒计时，虚拟按键要立刻出现
+  state.countdown = 3;
+  state.lastCount = 3;
+  state.time = 0;
+  state.time2 = 0;
+  state.raceStartMs = 0;
+  state.pausedMs = 0;
+  state.pauseAt = 0;
+  physAcc = 0;
+  state.lapsDone = 0;
+  state.lapsDone2 = 0;
+  state.gatesPassed = 0;
+  state.lapStartTime = 0;
+  state.lapStartTime2 = 0;
+  state.bestLap = null;
+  state.shake = 0;
+  state.wrongWay = 0;
+  state.finalRank = 1;
+  state.playerBehind = false;
+  if (nitroOverlayEl) nitroOverlayEl.classList.remove('active');
+  if (driftRewardEl) driftRewardEl.classList.remove('show');
+  if (driftReward2El) driftReward2El.classList.remove('show');
+
+  paused = false;
+  camSnap = true;
+  audio.startEngine();
+  audio.updateNitro(false, 0);
+  pauseEl.classList.add('hidden');
+  resultEl.classList.add('hidden');
+  splitHudEl.classList.toggle('hidden', !state.twoPlayer);
+  hud2El.classList.toggle('hidden', !state.twoPlayer);
+  setMinimapVisible(true);
+  uiEl.classList.toggle('two', state.twoPlayer);
+  hintEl.classList.toggle('two', state.twoPlayer);
+  // 双人分屏：底部整条说明隐藏，改为 P1 / P2 各自画面右上角的操作面板
+  hintEl.classList.toggle('hidden', state.twoPlayer);
+  ctrlHint1El.classList.toggle('show', state.twoPlayer);
+  ctrlHint2El.classList.toggle('show', state.twoPlayer);
+  hintEl.innerHTML = '<kbd>W</kbd>加速 <kbd>S</kbd>刹车 <kbd>A</kbd><kbd>D</kbd>转向 <kbd>H</kbd>漂移 <kbd>J</kbd>刹车 <kbd>K</kbd>回赛道 <kbd>U</kbd>氮气(长按/点按)　·　<kbd>V</kbd>切换视角 <kbd>Enter</kbd>重开';
+  clearLapSplits();
+  Object.keys(hudCache).forEach((k) => delete hudCache[k]);
+  updateHUD();
+  showMsg('3', 900);
+}
+
+function endRace() {
+  if (state.phase === 'finished') return;
+  state.phase = 'finished';
+  audio.updateEngine(0, 100, false);
+  resStarsEl.textContent = '';
+  resNoteEl.textContent = '';
+  resChange.textContent = state.mode === 'campaign' ? '返回闯关' : '更换赛道';
+
+  if (state.mode === 'campaign' && state.campaignTargets) {
+    const tg = state.campaignTargets;
+    const t = player.finishTime;
+    const stars = t <= tg.three ? 3 : t <= tg.two ? 2 : t <= tg.one ? 1 : 0;
+    const prevStars = save.campaign.stars[state.campaignLevel] || 0;
+    const prevBest = save.campaign.best[state.campaignLevel] || 0;
+    const firstClear = prevStars === 0 && stars > 0;
+    const gained = stars * 150 + (firstClear ? 300 : 0) + Math.max(0, stars - prevStars) * 100;
+    save.coins += gained;
+    if (stars > prevStars) save.campaign.stars[state.campaignLevel] = stars;
+    if (!prevBest || t < prevBest) save.campaign.best[state.campaignLevel] = t;
+    if (stars >= 1) {
+      save.campaign.unlocked = Math.min(30, Math.max(save.campaign.unlocked, state.campaignLevel + 2));
+    }
+    persist();
+    updateCoins();
+
+    resRankEl.textContent = `第 ${state.campaignLevel + 1} 关`;
+    resSubEl.textContent = stars >= 1 ? 'LEVEL CLEAR' : 'LEVEL FAILED';
+    resStarsEl.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+    resNoteEl.textContent = `三星 ${fmt(tg.three)} · 二星 ${fmt(tg.two)} · 一星 ${fmt(tg.one)}　金币 +${gained}`;
+    resL1.textContent = '完赛时间';
+    resL2.textContent = '三星目标';
+    resTimeEl.textContent = fmt(t);
+    resBestEl.textContent = fmt(tg.three);
+    showMsg(stars >= 1 ? `LEVEL ${state.campaignLevel + 1} CLEAR` : 'TRY AGAIN', 1600);
+  } else if (state.twoPlayer) {
+    const p1win = player.finishTime <= rival.finishTime;
+    state.finalRank = p1win ? 1 : 2;
+    save.coins = Math.max(0, save.coins + (p1win ? 300 : -150));
+    persist();
+    updateCoins();
+
+    resRankEl.textContent = p1win ? 'P1 获胜' : 'P2 获胜';
+    resSubEl.textContent = 'SPLIT SCREEN DUEL';
+    resStarsEl.textContent = '';
+    resNoteEl.textContent = p1win ? '胜者 +300 金币，败者 -150 金币' : '败者 -150 金币，胜者 +300 金币';
+    resL1.textContent = 'P1 用时';
+    resL2.textContent = 'P2 用时';
+    resTimeEl.textContent = fmt(player.finishTime);
+    resBestEl.textContent = fmt(rival.finishTime);
+    showMsg(p1win ? 'P1 WIN' : 'P2 WIN', 1600);
+  } else {
+    state.finalRank = rival.finished && rival.finishTime <= player.finishTime ? 2 : 1;
+    const gained = state.finalRank === 1 ? 80 : 40;
+    save.coins += gained;
+    persist();
+    updateCoins();
+
+    resRankEl.textContent = `第 ${state.finalRank} 名`;
+    resSubEl.textContent = state.finalRank === 1 ? 'RACE WINNER' : 'RACE FINISHED';
+    resStarsEl.textContent = '';
+    resNoteEl.textContent = `金币 +${gained}`;
+    resL1.textContent = '总用时';
+    resL2.textContent = '最快圈';
+    resTimeEl.textContent = fmt(player.finishTime);
+    resBestEl.textContent = state.bestLap === null ? '--' : fmt(state.bestLap);
+    showMsg('FINISH', 1400);
+  }
+  resultEl.classList.remove('hidden');
+}
+
+function finishPlayer() {
+  player.finished = true;
+  player.finishTime = state.time;
+  if (!state.twoPlayer) endRace();
+  else if (rival.finished) endRace();
+  else toast('P1 已冲线，等待 P2…', 2400);
+}
+
+function checkProgress() {
+  const P = track.lapDistance || track.length;
+  const gates = track.gateFractions;
+  const laps = track.def.laps;
+  // 冲线必须在路面内完成：只靠 traveled 判定时，贴着外侧路缘甚至已冲到
+  // 路基外的车也会被判为过线（视觉上就是"冲出赛道却完赛"）。
+  const inLane = (car) => Math.abs(car.offset) <= track.halfWidth;
+
+  if (!player.finished) {
+    while (
+      state.gatesPassed < gates.length &&
+      player.traveled >= state.lapsDone * P + P * gates[state.gatesPassed]
+    ) {
+      track.setGatePassed(state.gatesPassed, true);
+      state.gatesPassed += 1;
+      toast(`检查点 ${state.gatesPassed}/${gates.length}`, 1200);
+    }
+
+    if (player.traveled >= (state.lapsDone + 1) * P && inLane(player)) {
+      state.lapsDone += 1;
+      const lapTime = state.time - state.lapStartTime;
+      state.lapStartTime = state.time;
+      if (state.bestLap === null || lapTime < state.bestLap) state.bestLap = lapTime;
+
+      // 圈速只放在顶部时间条下方，避免大字号提示挡住相机正中心
+      showLapSplit(1, state.lapsDone, lapTime);
+
+      if (state.lapsDone >= laps) {
+        finishPlayer();
+      } else {
+        state.gatesPassed = 0;
+        track.resetGates();
+      }
+    }
+  }
+
+  if (state.phase === 'racing' && !rival.finished && inLane(rival)) {
+    // P2 的圈速提示（双人模式才有意义）
+    if (state.twoPlayer) {
+      while (rival.traveled >= (state.lapsDone2 + 1) * P) {
+        state.lapsDone2 += 1;
+        const lapTime2 = state.time2 - state.lapStartTime2;
+        state.lapStartTime2 = state.time2;
+        showLapSplit(2, state.lapsDone2, lapTime2);
+      }
+    }
+    if (rival.traveled >= laps * P) {
+      rival.finished = true;
+      rival.finishTime = state.twoPlayer ? state.time2 : state.time;
+      if (state.twoPlayer) {
+        toast('P2 已冲线', 2000);
+        if (player.finished) endRace();
+      } else {
+        toast('对手已冲线', 2000);
+      }
+    }
+  }
+}
+
+// ---------------- 主循环 ----------------
+const clock = new THREE.Clock();
+
+// 物理固定步长 1/120s。之前是变步长 + 0.05 钳制：帧率一低物理就变慢，
+// 同一套操作在 30fps 与 144fps 上手感/成绩都不一致。
+const FIXED_DT = 1 / 120;
+const MAX_SUBSTEPS = 12; // 单帧最多补 12 步（1/10 秒），超出则丢弃积压，防止追帧雪崩
+let physAcc = 0;
+
+function stepPhysics(dt, in1, in2) {
+  if (state.phase === 'countdown') {
+    state.countdown -= dt;
+    const c = Math.ceil(state.countdown);
+    if (c > 0 && c !== state.lastCount) {
+      state.lastCount = c;
+      showMsg(String(c), 900);
+      audio.beep(520, 0.1);
+    }
+    if (state.countdown <= 0) {
+      state.phase = 'racing';
+      // 起跑瞬间开真实时钟，之后所有计时都基于它
+      state.raceStartMs = performance.now();
+      state.pausedMs = 0;
+      state.pauseAt = 0;
+      state.time = 0;
+      state.time2 = 0;
+      state.lapStartTime = 0;
+      state.lapStartTime2 = 0;
+      showMsg('GO!', 900);
+      audio.beep(880, 0.25);
+      // 完美起步：绿灯时按住油门 → 奖励氮气（键盘与触控同源）
+      if (player && player.driveMode !== 'grip' && in1 && in1.throttle) {
+        player.nitro = Math.min(100, player.nitro + 30);
+        showMsg('完美起步！氮气 +30', 1100);
+      }
+      if (state.twoPlayer && rival && rival.driveMode !== 'grip' && in2 && in2.throttle) {
+        rival.nitro = Math.min(100, rival.nitro + 30);
+      }
+    }
+    return;
+  }
+  if (state.phase !== 'racing') return;
+
+  if (!player.finished) player.update(dt, in1);
+  if (state.twoPlayer) {
+    if (!rival.finished) rival.update(dt, in2);
+  } else if (!rival.finished) {
+    const aiInput = ai.update(dt, rival, player, state.time);
+    rival.update(dt, aiInput);
+  }
+
+  // 车车碰撞（复用 justHitWall 触发震动 / 音效 / 锁胎）
+  if (player && rival && !player.finished && !rival.finished) {
+    applyDraft(player, rival, dt);
+    applyDraft(rival, player, dt);
+    player.collideWith(rival);
+  }
+  checkProgress();
+
+  if (player.justHitWall) {
+    state.shake = 1;
+    audio.thud();
+  }
+  if (state.twoPlayer && rival.justHitWall) {
+    state.shake = Math.max(state.shake, 1);
+    audio.thud();
+  }
+  if (player.justLocked) {
+    toast('打滑锁胎！', 1400);
+  }
+  if (player.rewardPending) showDriftReward(driftRewardEl, player.rewardPending.text);
+  if (state.twoPlayer && rival.rewardPending) showDriftReward(driftReward2El, rival.rewardPending.text);
+
+  // 近距离超车积攒氮气
+  if (rival && !player.finished && !rival.finished) {
+    const dx = player.x - rival.x;
+    const dz = player.z - rival.z;
+    if (Math.hypot(dx, dz) < 9.5) {
+      if (player.driveMode !== 'grip' && state.playerBehind && player.traveled > rival.traveled + 0.6) {
+        player.nitro = Math.min(100, player.nitro + 15);
+        showMsg('近距离超车！氮气 +15', 1100);
+        state.playerBehind = false;
+      }
+    }
+    state.playerBehind = rival.traveled > player.traveled + 1;
+  }
+
+  // 逆行：改看"里程是否在减少"，倒车逆行同样能识别（原来只看 speed>3，倒车永远不报警）
+  if (Math.abs(player.speed) > 1.5 && player.deltaTraveled < -0.005) state.wrongWay += dt;
+  else state.wrongWay = Math.max(0, state.wrongWay - dt * 2);
+}
+
+function update(realDt) {
+  syncTouchControls();
+  if (paused || UI_PHASES.includes(state.phase)) return;
+
+  // 比赛时钟每帧按真实时间重算；子步内共用同一个值（同一帧内不会来回跳）
+  if (state.phase === 'racing') {
+    if (!player.finished) state.time = raceClock();
+    if (state.twoPlayer && rival && !rival.finished) state.time2 = raceClock();
+  }
+
+  // 输入每帧采样一次，子步内复用
+  const in1 = inputFrom(keys1, touchKeys);
+  const in2 = state.twoPlayer ? inputFrom(keys2) : null;
+
+  physAcc += realDt;
+  let steps = 0;
+  while (physAcc >= FIXED_DT && steps < MAX_SUBSTEPS) {
+    stepPhysics(FIXED_DT, in1, in2);
+    physAcc -= FIXED_DT;
+    steps += 1;
+    if (state.phase !== 'racing' && state.phase !== 'countdown') break;
+  }
+  if (steps >= MAX_SUBSTEPS) physAcc = 0;
+
+  effects.update(realDt, player);
+  if (state.twoPlayer) effects2.update(realDt, rival);
+
+  if (state.phase === 'countdown' || state.phase === 'racing') {
+    if (state.view === '3d') {
+      followCamera3D(cam3, cam3State.p1, player, realDt, camSnap);
+      if (state.twoPlayer) followCamera3D(cam3b, cam3State.p2, rival, realDt, camSnap);
+    } else {
+      followCamera(camera, camState.p1, player, realDt, camSnap);
+      if (state.twoPlayer) followCamera(cam2, camState.p2, rival, realDt, camSnap);
+    }
+    camSnap = false;
+  }
+
+  state.shake = Math.max(0, state.shake - realDt * 4.5);
+  const shake = state.shake * state.shake;
+  if (state.view === '2d') {
+    camera.position.set(
+      CAM_BASE.x + (Math.random() - 0.5) * shake * 2.4,
+      CAM_BASE.y,
+      CAM_BASE.z + (Math.random() - 0.5) * shake * 2.4
+    );
+  } else if (state.view === '3d') {
+    // 3D 相机震动（撞墙 / 撞车）
+    if (shake > 0.001) {
+      const s = shake * 0.9;
+      cam3.position.x += (Math.random() - 0.5) * s;
+      cam3.position.y += (Math.random() - 0.5) * s;
+      cam3.position.z += (Math.random() - 0.5) * s;
+      if (state.twoPlayer) {
+        cam3b.position.x += (Math.random() - 0.5) * s;
+        cam3b.position.y += (Math.random() - 0.5) * s;
+        cam3b.position.z += (Math.random() - 0.5) * s;
+      }
+    }
+    // 氮气 FOV 拉伸（明显速度感）
+    const p1Boost = !!(player && player.nitroActive && player.nitroBoosting);
+    cam3.fov += ((p1Boost ? 80 : 62) - cam3.fov) * Math.min(1, realDt * 7);
+    if (state.twoPlayer) {
+      const p2Boost = !!(rival && rival.nitroActive && rival.nitroBoosting);
+      cam3b.fov += ((p2Boost ? 80 : 62) - cam3b.fov) * Math.min(1, realDt * 7);
+    }
+  }
+
+  // 氮气视觉覆盖层 + 音效
+  const p1Nitro = !!(player && player.nitroActive && player.nitroBoosting);
+  if (nitroOverlayEl) nitroOverlayEl.classList.toggle('active', p1Nitro);
+  if (player) {
+    const ratio = Math.min(1, Math.abs(player.groundSpeed ?? player.speed) / player.spec.maxSpeed);
+    audio.updateNitro(p1Nitro, ratio);
+    audio.updateEngine(player.groundSpeed ?? player.speed, player.spec.maxSpeed, state.phase === 'racing');
+  }
+  drawMinimap();
+  updateHUD();
+}
+
+
+// 渲染尺寸 / FOV 追踪：仅在真的变化时重算投影矩阵（原版每帧无条件算）
+const renderMemo = { w: 0, h: 0, split: false, fovA: -1, fovB: -1, view: '3d' };
+let rafId = 0;
+
+function drawFrame() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const split = state.twoPlayer && (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished');
+  const aspect = split ? w / (h / 2) : w / h;
+
+  // 视角兜底：任何路径改了 state.view，空中结构都要跟着显隐
+  if (renderMemo.view !== state.view) {
+    renderMemo.view = state.view;
+    if (track) track.setViewMode(state.view);
+  }
+
+  if (renderMemo.w !== w || renderMemo.h !== h || renderMemo.split !== split) {
+    renderMemo.w = w;
+    renderMemo.h = h;
+    renderMemo.split = split;
+    cam3.aspect = aspect;
+    cam3b.aspect = aspect;
+    cam3.updateProjectionMatrix();
+    cam3b.updateProjectionMatrix();
+    renderMemo.fovA = cam3.fov;
+    renderMemo.fovB = cam3b.fov;
+  } else if (state.view === '3d') {
+    // 氮气拉伸会改 FOV，只有真变了才重算
+    if (Math.abs(cam3.fov - renderMemo.fovA) > 0.02) {
+      cam3.updateProjectionMatrix();
+      renderMemo.fovA = cam3.fov;
+    }
+    if (state.twoPlayer && Math.abs(cam3b.fov - renderMemo.fovB) > 0.02) {
+      cam3b.updateProjectionMatrix();
+      renderMemo.fovB = cam3b.fov;
+    }
+  }
+
+  const p1Cam = state.view === '3d' ? cam3 : camera;
+  const p2Cam = state.view === '3d' ? cam3b : cam2;
+
+  // 天穹/云层跟着相机走，并推进风摆时间（换成 2D 视角时整层被隐藏，这里做了空转保护）
+  if (track) track.updateSky(p1Cam, clock.elapsedTime);
+
+  if (split) {
+    renderer.setScissorTest(true);
+    renderer.setViewport(0, h / 2, w, h / 2);
+    renderer.setScissor(0, h / 2, w, h / 2);
+    renderer.render(scene, p1Cam);
+    renderer.setViewport(0, 0, w, h / 2);
+    renderer.setScissor(0, 0, w, h / 2);
+    renderer.render(scene, p2Cam);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, w, h);
+  } else {
+    renderer.setViewport(0, 0, w, h);
+    renderer.render(scene, p1Cam);
+  }
+}
+
+function tick() {
+  rafId = requestAnimationFrame(tick);
+  const realDt = Math.min(clock.getDelta(), 0.25);
+  update(realDt);
+  // 车库/商店/暂停等面板已整屏遮住画面，此时不必重绘 3D（省整帧 GPU）
+  if (UI_PHASES.includes(state.phase) || paused) return;
+  drawFrame();
+}
+
+// 切到后台：停掉渲染循环并自动暂停，避免回来时计时凭空多出几十秒
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    if (state.phase === 'racing' && !paused) togglePause();
+    audio.updateEngine(0, 100, false);
+  } else if (!rafId) {
+    clock.getDelta();
+    tick();
+  }
+});
+
+function restart() {
+  resetRace();
+}
+
+// ---------------- 按钮 ----------------
+function setMode(two) {
+  // 手机只有一层触控按键，双人分屏没有第二个输入源，强制单人
+  if (TOUCH_UI) two = false;
+  state.twoPlayer = two;
+  mode1p.classList.toggle('active', !two);
+  mode2p.classList.toggle('active', two);
+  modeNote.innerHTML = TOUCH_UI
+    ? '触控：左侧 <b>◀ ▶</b> 转向，右侧 <b>油门 / 刹车 / 手刹 / 氮气</b>，支持多指同时按（手刹与方向间隔 ≤0.7 秒可起漂）'
+    : two
+      ? 'P1：<b>W/S/A/D</b> + <b>H</b> 漂移 / <b>J</b> 刹车 / <b>K</b> 重置 / <b>U</b> 氮气（长按持续 / 点按短喷）<br>P2：<b>方向键</b> + <b>1 / 小键盘1</b> 漂移 / <b>2 / 小键盘2</b> 刹车 / <b>3 / 小键盘3</b> 重置 / <b>0 / 小键盘0</b> 氮气（长按持续 / 点按短喷）'
+      : 'P1：<b>W/S/A/D</b>（方向键也可）+ <b>H</b> 漂移 / <b>J</b> 刹车 / <b>K</b> 重置 / <b>U</b> 氮气（长按持续 / 点按短喷）';
+  garageSoloEl.classList.toggle('hidden', two);
+  garageDuoEl.classList.toggle('hidden', !two);
+  carListEl.classList.toggle('hidden', two);
+  carListDuoEl.classList.toggle('hidden', !two);
+  renderDuo();
+}
+
+mode1p.addEventListener('click', () => setMode(false));
+mode2p.addEventListener('click', () => setMode(true));
+// 触屏设备上没有第二个输入层，隐藏双人模式入口，避免选了却无法操控
+if (TOUCH_UI && mode2p) mode2p.style.display = 'none';
+duoCardEls.forEach((el, slot) => {
+  el.addEventListener('click', () => {
+    state.activeSlot = slot;
+    renderDuo();
+  });
+});
+document.getElementById('car-confirm-duo').addEventListener('click', confirmCar);
+document.getElementById('car-confirm').addEventListener('click', confirmCar);
+document.getElementById('track-back').addEventListener('click', showGarage);
+document.getElementById('gen-back').addEventListener('click', showTrackSelect);
+document.getElementById('gen-reroll').addEventListener('click', (ev) => {
+  const btn = ev.currentTarget;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    genCache = genTracksList();
+    renderGenerated(genCache);
+  } finally {
+    btn.disabled = false;
+  }
+});
+// 新增控件可能因浏览器缓存旧页面而缺失，统一做存在性保护
+function on(id, evt, fn) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(evt, fn);
+}
+
+on('opt-diff', 'change', () => {
+  // 难度写进存档：否则刷新页面又回到「普通」，玩家会以为选择没生效
+  save.settings.difficulty = Math.max(1, Math.min(4, Number(document.getElementById('opt-diff').value) || 2));
+  persist();
+  if (state.phase === 'select') buildTrackList();
+  else if (state.phase === 'generated') {
+    // 之前这里有 genCache 未定义/未初始化的分支，改难度会直接崩；统一在此重建
+    genCache = genTracksList();
+    renderGenerated(genCache);
+  }
+});
+on('opt-laps', 'change', () => {
+  if (state.phase === 'select') buildTrackList();
+});
+document.getElementById('editor-startpick').addEventListener('click', () => editor.requestStartPick());
+document.getElementById('editor-clear').addEventListener('click', () => editor.clear());
+document.getElementById('editor-cancel').addEventListener('click', showTrackSelect);
+document.getElementById('editor-done').addEventListener('click', finishEditor);
+['ed-closed', 'ed-laps', 'ed-gates'].forEach((id) => {
+  on(id, 'change', syncEditorOpts);
+});
+resBtn.addEventListener('click', restart);
+resChange.addEventListener('click', () => {
+  if (state.mode === 'campaign') {
+    resultEl.classList.add('hidden');
+    state.phase = 'campaign';
+    campaignEl.classList.remove('hidden');
+    renderCampaign();
+  } else {
+    showTrackSelect();
+  }
+});
+
+// 大厅入口
+document.getElementById('btn-campaign').addEventListener('click', openCampaign);
+document.getElementById('btn-shop').addEventListener('click', openShop);
+document.getElementById('btn-settings').addEventListener('click', openSettings);
+
+// 设置
+document.getElementById('settings-close').addEventListener('click', closeSettings);
+document.getElementById('settings-reset').addEventListener('click', () => {
+  save.settings.keybinds = JSON.parse(JSON.stringify(DEFAULT_BINDS));
+  rebuildKeys();
+  persist();
+  renderKeys();
+});
+document.getElementById('set-volume').addEventListener('input', (e) => {
+  save.settings.volume = Number(e.target.value) / 100;
+  document.getElementById('set-volume-val').textContent = e.target.value + '%';
+  audio.setVolume(save.settings.volume);
+  persist();
+});
+document.getElementById('set-gen').addEventListener('input', (e) => {
+  save.settings.genCount = Number(e.target.value);
+  document.getElementById('set-gen-val').textContent = e.target.value;
+  persist();
+});
+
+// 商店
+document.getElementById('shop-tab-items').addEventListener('click', () => { shopTab = 'items'; renderShop(); });
+document.getElementById('shop-tab-cars').addEventListener('click', () => { shopTab = 'cars'; renderShop(); });
+document.getElementById('shop-back').addEventListener('click', () => {
+  shopEl.classList.add('hidden');
+  showGarage();
+});
+
+// 闯关
+document.getElementById('camp-back').addEventListener('click', () => {
+  campaignEl.classList.add('hidden');
+  showGarage();
+});
+
+// 暂停菜单
+document.getElementById('pause-resume').addEventListener('click', () => { if (paused) togglePause(); });
+document.getElementById('pause-restart').addEventListener('click', () => {
+  paused = false;
+  pauseEl.classList.add('hidden');
+  restart();
+});
+document.getElementById('pause-settings').addEventListener('click', () => openSettings());
+// 退出到大厅：有进度时二次确认。
+// 原实现直接 showGarage()，闯关模式下 state.mode 被重置、campaignTargets 被清空，
+// 已获得的星星虽在存档里，但当前这局的成绩与进度被无声丢弃。
+let exitArmMs = 0;
+function resetExitButton() {
+  exitArmMs = 0;
+  const b = document.getElementById('pause-exit');
+  if (b) b.textContent = '退出到大厅';
+}
+document.getElementById('pause-exit').addEventListener('click', () => {
+  const b = document.getElementById('pause-exit');
+  const needConfirm = state.mode === 'campaign' || state.lapsDone > 0 || state.twoPlayer;
+  if (needConfirm) {
+    const now = performance.now();
+    if (!exitArmMs || now - exitArmMs > 3000) {
+      exitArmMs = now;
+      b.textContent = '确认放弃本局？再点一次';
+      toast('当前进度不会保留，请在 3 秒内再次点击确认', 2200);
+      return;
+    }
+  }
+  resetExitButton();
+  paused = false;
+  pauseEl.classList.add('hidden');
+  audio.updateEngine(0, 100, false);
+  showGarage();
+});
+// 鼠标悬停同步光标，键盘 W/S 与鼠标共用同一选中项
+pauseButtons().forEach((btn) => {
+  btn.addEventListener('mouseenter', () => {
+    const idx = visiblePauseButtons().indexOf(btn);
+    if (idx >= 0) {
+      pauseIndex = idx;
+      renderPauseSelection();
+    }
+  });
+});
+
+// ---------------- 启动 ----------------
+buildCarList();
+selectCar(0, true);
+setMode(false);
+buildTrackList();
+buildTrack(TRACK_DEFS[0]);
+showGarage();
+updateCoins();
+
+// 启动时恢复上次选择的难度
+{
+  const sel = document.getElementById('opt-diff');
+  if (sel) sel.value = String(save.settings.difficulty);
+}
+
+tick();
+
+// 调试出口（仅 ?debug=1 时挂载）：用于外部自动化驱动游戏并读取真实物理状态。
+// 正常情况下不存在这个对象，不影响玩家。
+if (new URLSearchParams(location.search).has('debug')) {
+  window.__race = {
+    get state() { return state; },
+    get player() { return player; },
+    get rival() { return rival; },
+    get track() { return track; },
+    get paused() { return paused; },
+    // 供自动化测试在页面内直接驱动物理与切换赛道，不依赖渲染帧
+    buildTrack: (def) => { buildTrack(def); resetRace(); },
+    resetRace,
+    // 以固定步长推进一帧比赛逻辑（含冲线判定），用于整局流程的快速回归
+    stepPhysics: (dt, in1, in2) => stepPhysics(dt, in1, in2),
+    hardenDef,
+    generateTracks,
+    TRACK_DEFS,
+    carSpec: CAR_SPEC,
+    getTrackDef: () => (track ? track.def : null),
+    updateHUD: () => updateHUD(),
+    CARS,
+    buildCarModel,
+    CAR_TYPES,
+    silhouetteSvg,
+    // 阶段二测试用：预览资源回收与真实渲染开销
+    setPreviewCar: (car) => setPreviewCar(car),
+    get rendererInfo() { return renderer.info.render; },
+    get rendererMemory() { return renderer.info.memory; },
+    get previewMemory() { return pvRenderer ? pvRenderer.info.memory : null; },
+    drawMinimap: () => drawMinimap(),
+    // ---- 场景主题：测试与截图工具读取 ----
+    get scene() { return scene; },
+    get fog() { return scene.fog; },
+    get theme() { return track ? track.theme : null; },
+    get scenery() { return track ? track.scenery : null; },
+    themeOf: (def) => resolveTheme(def),
+    setView: (v) => { state.view = v === '2d' ? '2d' : '3d'; if (track) track.setViewMode(state.view); },
+  };
+}
