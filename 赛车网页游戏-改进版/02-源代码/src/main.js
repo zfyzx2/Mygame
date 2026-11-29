@@ -103,6 +103,18 @@ const campaignEl = document.getElementById('campaign');
 const keysGridEl = document.getElementById('keys-grid');
 const shopGridEl = document.getElementById('shop-grid');
 const campGridEl = document.getElementById('camp-grid');
+const perfPanelEl = document.getElementById('perf-panel');
+const perfRowFpsEl = document.getElementById('perf-row-fps');
+const perfFpsEl = document.getElementById('perf-fps');
+const perfFtimeEl = document.getElementById('perf-ftime');
+const perfCallsEl = document.getElementById('perf-calls');
+const perfTrisEl = document.getElementById('perf-tris');
+const perfResEl = document.getElementById('perf-res');
+const perfRowUtilEl = document.getElementById('perf-row-util');
+const perfUtilEl = document.getElementById('perf-util');
+const perfSlipEl = document.getElementById('perf-slip');
+const perfGripEl = document.getElementById('perf-grip');
+const perfTireEl = document.getElementById('perf-tire');
 
 // ---------------- 持久化 ----------------
 const store = {
@@ -2252,10 +2264,39 @@ function drawFrame() {
   }
 }
 
+// ---------------- 运行时面板（本地统计，0 积分消耗） ----------------
+// 每 0.25s 刷新一次，避免每帧写 DOM 引起的样式重算。
+const perfStat = { acc: 0, frames: 0 };
+function updatePerfPanel(dt) {
+  perfStat.acc += dt;
+  perfStat.frames += 1;
+  if (perfStat.acc < 0.25) return;
+  const fps = perfStat.frames / perfStat.acc;
+  const ms = (perfStat.acc / perfStat.frames) * 1000;
+  perfStat.acc = 0;
+  perfStat.frames = 0;
+  const info = renderer.info;
+  perfFpsEl.textContent = fps.toFixed(0);
+  perfRowFpsEl.classList.toggle('warn', fps < 45);
+  perfFtimeEl.textContent = ms.toFixed(1) + ' ms';
+  perfCallsEl.textContent = String(info.render.calls);
+  perfTrisEl.textContent = info.render.triangles.toLocaleString();
+  perfResEl.textContent = info.memory.geometries + 'G · ' + info.memory.textures + 'T';
+  if (player) {
+    const util = player.tireUtil || 0;
+    perfUtilEl.textContent = util.toFixed(2);
+    perfRowUtilEl.classList.toggle('warn', util > 1);
+    perfSlipEl.textContent = (player.slipDeg || 0).toFixed(0) + '°';
+    perfGripEl.textContent = (player.gripNow || 0).toFixed(1);
+    perfTireEl.textContent = player.tireState || '--';
+  }
+}
+
 function tick() {
   rafId = requestAnimationFrame(tick);
   const realDt = Math.min(clock.getDelta(), 0.25);
   update(realDt);
+  updatePerfPanel(realDt);
   // 车库/商店/暂停等面板已整屏遮住画面，此时不必重绘 3D（省整帧 GPU）
   if (UI_PHASES.includes(state.phase) || paused) return;
   drawFrame();
@@ -2276,6 +2317,13 @@ document.addEventListener('visibilitychange', () => {
 function restart() {
   resetRace();
 }
+
+// F9 开关运行时面板
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'F9') return;
+  e.preventDefault();
+  perfPanelEl.classList.toggle('hidden');
+});
 
 // ---------------- 按钮 ----------------
 function setMode(two) {

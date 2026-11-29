@@ -70,7 +70,6 @@ export const CAR_SPEC = {
   driftInputWindow: 0.7, // 手刹与方向键先后间隔上限（秒）
   driftHoldCutInterval: 0.6, // 长按手刹结算间隔（秒）
   driftHoldCutRatio: 0.82, // 长按手刹每次速度保留比例
-  driftSteerHoldDecay: 2, // 漂移中持续转向惩罚计时的衰减速度
   // 自动进入漂移状态的门槛（不是玩家主动起漂，而是"侧滑够大以至于该按漂移算"）
   driftLatEnterKmh: 32, // 横向速度阈值（约 32km/h，真正的大幅侧滑）
   driftSlipEnterDeg: 14, // 侧滑角阈值
@@ -82,6 +81,14 @@ export const CAR_SPEC = {
   slipLatDrag: 1.6, // 半滑时侧滑被磨掉的速率（1/s）
   slipLockTime: 0.45, // 累计多久后锁胎（会乘稳定性系数与地面系数）
   slipLockDuration: 0.35, // 锁胎基础时长（秒）
+  // 轮胎饱和模型（摩擦圆）：占用率 u = √(转弯需求² + 横向擦地² + 纵向需求²)
+  // 三个分量都按当前可用侧向抓地归一化，u > 1 表示轮胎已在极限之外。
+  // 打滑 / 锁胎只看这个占用率，与"按住方向多久"完全无关。
+  tireScrubTime: 0.55, // 横向速度折算成需求的参考时间（越大越宽容）
+  tireBrakeCapMult: 1.25, // 刹车纵向能力系数（刹车比侧向更"耐用"）
+  tireThrottleCapMult: 1.35, // 加速纵向能力系数
+  tireSatEnter: 1.0, // 占用率超过该值开始打滑
+  tireSatGripPenalty: 0.9, // 饱和时侧向抓地打折（温和正反馈）
   // 漂移中点手刹：摆角加大 + 半径内缩
   driftTapTuck: 0.9, // 侧滑保留比例（<1 → 车身向弯心收）
   driftTapYaw: 0.03, // 车头额外摆角（弧度，约 1.7°）
@@ -1898,8 +1905,7 @@ export class Car {
     this.drafting = false; // 是否处于前车尾流中
     this.slipAngle = 0;
     this.driftAngle = 0;
-    this.steerHold = 0;
-    this.riskCheck = 0;
+    this.tireUtil = 0; // 轮胎占用率（0~∞，>1 视为打滑）
     this.lockTimer = 0;
     this.lockSpin = 0;
     this.lostControl = false;
@@ -2084,8 +2090,7 @@ export class Car {
     this.driftTargetBump = 0;
     this.driftSteerHold = 0;
     this.angleYaw = 1;
-    this.steerHold = 0;
-    this.riskCheck = 0;
+    this.tireUtil = 0;
     this.lockTimer = 0;
     this.lockSpin = 0;
     this.lostControl = false;
@@ -2340,8 +2345,6 @@ export class Car {
       this.lostControl = true;
       if (this.lockTimer <= 0) {
         this.lostControl = false;
-        this.steerHold = 0;
-        this.riskCheck = 0;
       }
     } else {
       this.lostControl = false;
@@ -2473,6 +2476,24 @@ export class Car {
     // 半滑打滑的抓地惩罚：胎面已经横着擦，能提供的侧向力下降
     if (slippingNow) grip *= base.slipGripMult;
 
+    // ---- 9.5 轮胎饱和（摩擦圆）：占用率 u = √(转弯² + 擦地² + 纵向²) ----
+    // 三个分量都按"当前可用侧向抓地"归一化，u > 1 表示轮胎已滑出极限。
+    // 打滑 / 锁胎只由这个占用率驱动，与"按住方向多久"完全无关。
+    const latCap = Math.max(4, grip);
+    const cornerUse = (speedAbs * Math.abs(omega)) / latCap;
+    const scrubUse = Math.abs(vLateral) / (latCap * base.tireScrubTime);
+    const longCap = brake ? base.brakeAccel * base.tireBrakeCapMult
+      : throttle ? Math.max(1, spec.accel) * base.tireThrottleCapMult : Infinity;
+    const longUseSat = Math.abs(drive) / longCap;
+    // 漂移是有意为之，不参与饱和判定，避免把正常甩尾当成失控
+    const tireUtilRaw = driftingEst ? 0
+      : Math.sqrt(cornerUse * cornerUse + scrubUse * scrubUse + longUseSat * longUseSat);
+    this.tireUtil = tireUtilRaw;
+    // 超出极限 → 侧向抓地略降，形成"越滑越滑"的温和反馈
+    if (tireUtilRaw > base.tireSatEnter) grip *= base.tireSatGripPenalty;
+    const satOver = Math.max(0, tireUtilRaw - base.tireSatEnter);
+    this.gripNow = grip; // 供运行时面板显示最终侧向抓地（m/s²）
+
     const latDecay = Math.exp(-grip * dt / 3.0);
     vLateral *= latDecay;
 
@@ -2492,10 +2513,15 @@ export class Car {
     // 漂移：只有手刹起漂（driftTimer 由 enterDrift 写入）才算，纯转向侧滑不算漂移。
     this.drifting = driftAllowed && this.driftTimer > 0 && speedAbs > 6 && this.lockTimer <= 0;
     this.sliding = latKmh > 8;
-    // 半滑：胎痕照出，但速度大幅下降；持续够久（受稳定性/地面影响）就短暂锁胎
-    this.slipping = slippingNow && !this.drifting && this.lockTimer <= 0;
+    // 打滑：横向速度够大（旧判定）或轮胎占用率超限（新模型）都会亮起。
+    const satActive = satOver > 0 && speedAbs > 6;
+    this.slipping = (slippingNow || satActive) && !this.drifting && this.lockTimer <= 0;
     if (this.slipping) {
-      this.slipTimer += dt * (spec.stabilityMult || 1) * (onGrass ? 2.2 : onSand ? 1.6 : 1);
+      // 只有真的横着滑、或需求明显超出极限，才会累积到锁胎；
+      // 单纯"正好压在极限上扫弯"不会平白锁胎。
+      const escalating = slippingNow || latKmh > 6 || satOver > 0.25;
+      const sev = escalating ? (slippingNow ? 1 : 0.55) * (1 + satOver * 1.2) : 0;
+      this.slipTimer += dt * (spec.stabilityMult || 1) * (onGrass ? 2.2 : onSand ? 1.6 : 1) * sev;
       if (this.slipTimer >= base.slipLockTime) {
         this.slipTimer = 0;
         this.lockTimer = base.slipLockDuration + Math.random() * 0.2;
@@ -2570,32 +2596,9 @@ export class Car {
       this._settleDriftReward();
     }
 
-    // ---- 14. 持续转向的失控判定（仅玩家、非漂移、非锁胎） ----
-    if (this.isPlayer && !this.drifting && this.lockTimer <= 0) {
-      const steering = Math.abs(steerInput) > 0.05 && speedAbs > 5;
-      if (steering) this.steerHold += dt;
-      else this.steerHold = Math.max(0, this.steerHold - dt * 2.5);
-      if (this.steerHold > 4.5) {
-        this.riskCheck += dt;
-        if (this.riskCheck >= 1) {
-          this.riskCheck = 0;
-          const p = Math.min(0.85, (0.45 + Math.max(0, this.steerHold - 4.5) * 0.09) * spec.stabilityMult * 0.5);
-          if (Math.random() < p) {
-            this.lockTimer = 0.7 + Math.random() * 0.5;
-            this.lockSpin = (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.1);
-            this.lostControl = true;
-            this.justLocked = true;
-            this.steerHold = 0;
-            this.drifting = false;
-          }
-        }
-      }
-    } else if (this.drifting) {
-      // 漂移中衰减计时，避免出弯瞬间带着旧值被误判失控
-      this.steerHold = Math.max(0, this.steerHold - dt * base.driftSteerHoldDecay);
-    } else {
-      this.steerHold = Math.max(0, this.steerHold - dt * 2.5);
-    }
+    // ---- 14. 失控判定 ----
+    // 旧版按"按住方向 >4.5s + 每秒随机"触发锁胎，手感玄学且与抓地力无关，已移除。
+    // 现在锁胎只由 9.5 节的轮胎占用率驱动。
 
     // ---- 15. 重建世界速度并积分位置 ----
     const startX = this.x;

@@ -171,6 +171,30 @@
   }
   .ctrl-hint .ptag { display: inline-block; margin-right: 0; }
 
+  /* ---------- 运行时面板：FPS / 渲染开销 / 轮胎状态（F9 开关） ---------- */
+  .perf-panel {
+    position: absolute; left: 16px; bottom: 16px; z-index: 30;
+    min-width: 172px; padding: 8px 10px;
+    background: rgba(6, 12, 15, 0.74);
+    border: 1px solid rgba(120, 200, 220, 0.18);
+    border-radius: 10px;
+    font-size: 10px; line-height: 1.7; letter-spacing: 0.3px;
+    color: rgba(214, 234, 242, 0.85);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .perf-panel.hidden { display: none; }
+  body.touch-ui .perf-panel { display: none; }
+  .perf-panel .perf-head {
+    font-size: 9px; letter-spacing: 1.5px; color: #7fb4c6;
+    text-transform: uppercase; margin-bottom: 3px;
+  }
+  .perf-panel .perf-row { display: flex; justify-content: space-between; gap: 14px; }
+  .perf-panel .perf-row b { color: #e9f3f7; font-weight: 700; }
+  .perf-panel .perf-row.warn b { color: #ffcf6b; }
+  .perf-panel .perf-sep { height: 1px; background: rgba(120, 200, 220, 0.14); margin: 5px 0; }
+
   /* ---------- 圈速提示：顶部时间下方，小尺寸，不再挡在相机正中心 ---------- */
   .lap-split {
     position: absolute; top: 76px; left: 50%;
@@ -1098,6 +1122,21 @@
     <!-- 每圈用时提示：贴在本方顶部时间条下方，不挡相机正中心 -->
     <div class="lap-split" id="lap-split1"></div>
     <div class="lap-split p2" id="lap-split2"></div>
+
+    <!-- 运行时面板：全部本地统计，不产生任何积分消耗。F9 开关 -->
+    <div class="perf-panel" id="perf-panel">
+      <div class="perf-head">Runtime · F9 隐藏</div>
+      <div class="perf-row" id="perf-row-fps"><span>FPS</span><b id="perf-fps">--</b></div>
+      <div class="perf-row"><span>帧时间</span><b id="perf-ftime">--</b></div>
+      <div class="perf-row"><span>Draw calls</span><b id="perf-calls">--</b></div>
+      <div class="perf-row"><span>三角面</span><b id="perf-tris">--</b></div>
+      <div class="perf-row"><span>资源</span><b id="perf-res">--</b></div>
+      <div class="perf-sep"></div>
+      <div class="perf-row" id="perf-row-util"><span>轮胎占用 u</span><b id="perf-util">--</b></div>
+      <div class="perf-row"><span>侧滑角</span><b id="perf-slip">--</b></div>
+      <div class="perf-row"><span>抓地力</span><b id="perf-grip">--</b></div>
+      <div class="perf-row"><span>轮胎状态</span><b id="perf-tire">--</b></div>
+    </div>
 
     <div id="flash"></div>
 
