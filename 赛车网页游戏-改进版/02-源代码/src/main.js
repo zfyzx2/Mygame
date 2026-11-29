@@ -1,14 +1,14 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=30';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=30';
-import { AIController } from './ai.js?v=30';
-import { CARS, radarSvg } from './cars.js?v=30';
-import { DriftEffects } from './skid.js?v=30';
-import { resolveTheme } from './scenery.js?v=30';
-import { TrackEditor } from './editor.js?v=30';
-import { generateTracks } from './generated.js?v=30';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=30';
-import { AudioEngine } from './audio.js?v=30';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=31';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=31';
+import { AIController } from './ai.js?v=31';
+import { CARS, radarSvg } from './cars.js?v=31';
+import { DriftEffects } from './skid.js?v=31';
+import { resolveTheme } from './scenery.js?v=31';
+import { TrackEditor } from './editor.js?v=31';
+import { generateTracks } from './generated.js?v=31';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=31';
+import { AudioEngine } from './audio.js?v=31';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -1952,7 +1952,7 @@ function endRace() {
     updateCoins();
 
     resRankEl.textContent = `第 ${state.finalRank} 名`;
-    resSubEl.textContent = state.finalRank === 1 ? 'RACE WINNER' : 'RACE FINISHED';
+    resSubEl.textContent = state.finalRank === 1 ? '冲线成功 · RACE WINNER' : '冲线成功 · RACE FINISHED';
     resStarsEl.textContent = '';
     resNoteEl.textContent = `金币 +${gained}`;
     resL1.textContent = '总用时';
@@ -1998,6 +1998,10 @@ function checkProgress() {
 
       // 圈速只放在顶部时间条下方，避免大字号提示挡住相机正中心
       showLapSplit(1, state.lapsDone, lapTime);
+      // 冲过终点线但还没跑完设定圈数时，明确提示剩余圈数，避免误以为已完赛
+      if (state.lapsDone < laps) {
+        toast(`第 ${state.lapsDone} 圈完成 · 还剩 ${laps - state.lapsDone} 圈`, 2000);
+      }
 
       if (state.lapsDone >= laps) {
         finishPlayer();

@@ -88,7 +88,11 @@ export const CAR_SPEC = {
   tireBrakeCapMult: 1.25, // 刹车纵向能力系数（刹车比侧向更"耐用"）
   tireThrottleCapMult: 1.35, // 加速纵向能力系数
   tireSatEnter: 1.0, // 占用率超过该值开始打滑
-  tireSatGripPenalty: 0.9, // 饱和时侧向抓地打折（温和正反馈）
+  tireSatGripPenalty: 0.9, // 饱和时侧向抓地最低折扣（按超出量渐变，不是一过线就扣）
+  // spec.grip 只是"基础向心加速度"，旧模型靠衰减率容错，实际能扛的横向加速度更大。
+  // 直接拿它当硬上限会让高速轻打方向就判打滑，这里补一个倍率还原手感。
+  tireLatCapMult: 1.8,
+  tireUtilSmooth: 12, // 占用率一阶低通（1/s），抑制单帧尖峰造成的"撕裂感"
   // 漂移中点手刹：摆角加大 + 半径内缩
   driftTapTuck: 0.9, // 侧滑保留比例（<1 → 车身向弯心收）
   driftTapYaw: 0.03, // 车头额外摆角（弧度，约 1.7°）
@@ -2473,13 +2477,18 @@ export class Car {
     // 重心转移对整体侧向抓地的轻微影响：加速略增（后轴加载）、刹车略减（后轴卸载）
     grip *= 1 + wt * base.transferGrip;
 
-    // 半滑打滑的抓地惩罚：胎面已经横着擦，能提供的侧向力下降
-    if (slippingNow) grip *= base.slipGripMult;
+    // 半滑打滑的抓地惩罚：胎面已经横着擦，能提供的侧向力下降。
+    // 按"超出阈值多少"渐变，避免一过线就从满抓地跌到 72% 的硬切换（撕裂感来源）。
+    const slipLatKmh = Math.abs(vLateral) * 3.6;
+    if (slippingNow) {
+      const overT = clamp((slipLatKmh - base.slipEnterKmh) / 20, 0, 1);
+      grip *= 1 - (1 - base.slipGripMult) * overT;
+    }
 
     // ---- 9.5 轮胎饱和（摩擦圆）：占用率 u = √(转弯² + 擦地² + 纵向²) ----
     // 三个分量都按"当前可用侧向抓地"归一化，u > 1 表示轮胎已滑出极限。
     // 打滑 / 锁胎只由这个占用率驱动，与"按住方向多久"完全无关。
-    const latCap = Math.max(4, grip);
+    const latCap = Math.max(4, grip * base.tireLatCapMult);
     const cornerUse = (speedAbs * Math.abs(omega)) / latCap;
     const scrubUse = Math.abs(vLateral) / (latCap * base.tireScrubTime);
     const longCap = brake ? base.brakeAccel * base.tireBrakeCapMult
@@ -2488,10 +2497,15 @@ export class Car {
     // 漂移是有意为之，不参与饱和判定，避免把正常甩尾当成失控
     const tireUtilRaw = driftingEst ? 0
       : Math.sqrt(cornerUse * cornerUse + scrubUse * scrubUse + longUseSat * longUseSat);
-    this.tireUtil = tireUtilRaw;
-    // 超出极限 → 侧向抓地略降，形成"越滑越滑"的温和反馈
-    if (tireUtilRaw > base.tireSatEnter) grip *= base.tireSatGripPenalty;
-    const satOver = Math.max(0, tireUtilRaw - base.tireSatEnter);
+    // 一阶低通：单个物理帧的尖峰不会立刻把车判成打滑
+    this.tireUtil += (tireUtilRaw - this.tireUtil) * Math.min(1, dt * base.tireUtilSmooth);
+    const tireUtil = this.tireUtil;
+    // 超出极限 → 侧向抓地按超出量渐变下滑（最多扣到 tireSatGripPenalty）
+    if (tireUtil > base.tireSatEnter) {
+      const over = Math.min(1, (tireUtil - base.tireSatEnter) / 0.5);
+      grip *= 1 - (1 - base.tireSatGripPenalty) * over;
+    }
+    const satOver = Math.max(0, tireUtil - base.tireSatEnter);
     this.gripNow = grip; // 供运行时面板显示最终侧向抓地（m/s²）
 
     const latDecay = Math.exp(-grip * dt / 3.0);
@@ -2503,10 +2517,12 @@ export class Car {
       const drag = 0.05 + latKmh * 0.0022;
       vForward *= Math.max(0, 1 - drag * dt);
     }
-    // 半滑打滑的负面代价：横向擦地吃前向速度，且把剩余侧滑迅速磨掉
+    // 半滑打滑的负面代价：横向擦地吃前向速度，且把剩余侧滑迅速磨掉。
+    // 同样按滑移程度渐变：轻微擦胎只掉一点速，大幅横滑才重罚。
     if (slippingNow) {
-      vForward -= Math.sign(vForward) * base.slipDecel * dt;
-      vLateral *= Math.max(0, 1 - base.slipLatDrag * dt);
+      const overT = clamp((slipLatKmh - base.slipEnterKmh) / 20, 0.25, 1);
+      vForward -= Math.sign(vForward) * base.slipDecel * overT * dt;
+      vLateral *= Math.max(0, 1 - base.slipLatDrag * overT * dt);
     }
 
     // ---- 10. 漂移 / 半滑 / 锁胎 状态定型 ----
