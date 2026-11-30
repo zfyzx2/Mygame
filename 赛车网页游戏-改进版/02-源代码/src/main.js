@@ -1994,6 +1994,9 @@ function checkProgress() {
   // 冲线必须在路面内完成：只靠 traveled 判定时，贴着外侧路缘甚至已冲到
   // 路基外的车也会被判为过线（视觉上就是"冲出赛道却完赛"）。
   const inLane = (car) => Math.abs(car.offset) <= track.halfWidth;
+  // 非闭环赛道用"沿中心线的绝对里程 s"判定冲线：traveled 是逐帧累加并做防抖丢弃，
+  // 撞墙/擦墙会丢掉部分增量，长赛道上累积误差可能吃掉终点前 12m 的缓冲，永远差一点。
+  const openTrack = !track.closed;
 
   if (!player.finished) {
     while (
@@ -2005,7 +2008,10 @@ function checkProgress() {
       toast(`检查点 ${state.gatesPassed}/${gates.length}`, 1200);
     }
 
-    if (player.traveled >= (state.lapsDone + 1) * P && inLane(player)) {
+    const lapReached = openTrack
+      ? player.s >= track.finishS - 0.5
+      : player.traveled >= (state.lapsDone + 1) * P;
+    if (lapReached && inLane(player)) {
       state.lapsDone += 1;
       const lapTime = state.time - state.lapStartTime;
       state.lapStartTime = state.time;
@@ -2037,7 +2043,10 @@ function checkProgress() {
         showLapSplit(2, state.lapsDone2, lapTime2);
       }
     }
-    if (rival.traveled >= laps * P) {
+    const rivalReached = openTrack
+      ? rival.s >= track.finishS - 0.5
+      : rival.traveled >= laps * P;
+    if (rivalReached) {
       rival.finished = true;
       rival.finishTime = state.twoPlayer ? state.time2 : state.time;
       if (state.twoPlayer) {
