@@ -171,6 +171,30 @@
   }
   .ctrl-hint .ptag { display: inline-block; margin-right: 0; }
 
+  /* ---------- 运行时面板：FPS / 渲染开销 / 轮胎状态（F9 开关） ---------- */
+  .perf-panel {
+    position: absolute; left: 16px; bottom: 16px; z-index: 30;
+    min-width: 172px; padding: 8px 10px;
+    background: rgba(6, 12, 15, 0.74);
+    border: 1px solid rgba(120, 200, 220, 0.18);
+    border-radius: 10px;
+    font-size: 10px; line-height: 1.7; letter-spacing: 0.3px;
+    color: rgba(214, 234, 242, 0.85);
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  }
+  .perf-panel.hidden { display: none; }
+  body.touch-ui .perf-panel { display: none; }
+  .perf-panel .perf-head {
+    font-size: 9px; letter-spacing: 1.5px; color: #7fb4c6;
+    text-transform: uppercase; margin-bottom: 3px;
+  }
+  .perf-panel .perf-row { display: flex; justify-content: space-between; gap: 14px; }
+  .perf-panel .perf-row b { color: #e9f3f7; font-weight: 700; }
+  .perf-panel .perf-row.warn b { color: #ffcf6b; }
+  .perf-panel .perf-sep { height: 1px; background: rgba(120, 200, 220, 0.14); margin: 5px 0; }
+
   /* ---------- 圈速提示：顶部时间下方，小尺寸，不再挡在相机正中心 ---------- */
   .lap-split {
     position: absolute; top: 76px; left: 50%;
@@ -194,6 +218,11 @@
   /* ---------- 触控驾驶（手机 / 平板） ---------- */
   html, body { overscroll-behavior: none; }
   #canvas-host { touch-action: none; }
+  /* 触屏：禁止长按选中/文字识别/系统菜单，避免按住油门、手刹时被浏览器打断 */
+  body.touch-ui, body.touch-ui #ui {
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
   body.touch-ui .hint { display: none; }
   #touch-controls {
     position: absolute; inset: 0; z-index: 15;
@@ -221,7 +250,13 @@
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
     transition: background 0.08s, transform 0.08s, border-color 0.08s;
+  }
+  /* 图标按钮：图标不参与文字选择，长按不会触发识别 */
+  .touch-btn svg {
+    width: 46%; height: 46%; display: block;
+    fill: currentColor; pointer-events: none;
   }
   .touch-btn.pressed {
     background: rgba(53, 224, 255, 0.35); border-color: rgba(53, 224, 255, 0.95);
@@ -1099,6 +1134,21 @@
     <div class="lap-split" id="lap-split1"></div>
     <div class="lap-split p2" id="lap-split2"></div>
 
+    <!-- 运行时面板：全部本地统计，不产生任何积分消耗。F9 开关 -->
+    <div class="perf-panel" id="perf-panel">
+      <div class="perf-head">Runtime · F9 隐藏</div>
+      <div class="perf-row" id="perf-row-fps"><span>FPS</span><b id="perf-fps">--</b></div>
+      <div class="perf-row"><span>帧时间</span><b id="perf-ftime">--</b></div>
+      <div class="perf-row"><span>Draw calls</span><b id="perf-calls">--</b></div>
+      <div class="perf-row"><span>三角面</span><b id="perf-tris">--</b></div>
+      <div class="perf-row"><span>资源</span><b id="perf-res">--</b></div>
+      <div class="perf-sep"></div>
+      <div class="perf-row" id="perf-row-util"><span>轮胎占用 u</span><b id="perf-util">--</b></div>
+      <div class="perf-row"><span>侧滑角</span><b id="perf-slip">--</b></div>
+      <div class="perf-row"><span>抓地力</span><b id="perf-grip">--</b></div>
+      <div class="perf-row"><span>轮胎状态</span><b id="perf-tire">--</b></div>
+    </div>
+
     <div id="flash"></div>
 
     <div class="minimap minimap-p1" id="minimap-1"><canvas id="minimap" width="400" height="280"></canvas></div>
@@ -1114,10 +1164,18 @@
         <button type="button" class="touch-btn steer" data-touch="left" aria-label="左转">◀</button>
         <button type="button" class="touch-btn steer" data-touch="right" aria-label="右转">▶</button>
       </div>
-      <button type="button" class="touch-btn touch-nitro" data-touch="nitro" aria-label="氮气或电量">氮气</button>
-      <button type="button" class="touch-btn touch-hand" data-touch="hand" aria-label="手刹漂移">手刹</button>
-      <button type="button" class="touch-btn touch-brake" data-touch="down" aria-label="刹车">刹车</button>
-      <button type="button" class="touch-btn touch-gas" data-touch="up" aria-label="油门">油门</button>
+      <button type="button" class="touch-btn touch-nitro" data-touch="nitro" aria-label="氮气或电量" title="氮气 / 电量" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6c2.7 3.5 4.7 6 4.7 8.9a4.7 4.7 0 0 1-9.4 0c0-2.9 1.2-4.6 2.7-6.5 0 1.9.7 3.1 1.8 3.7-.2-2.1-.2-4.4.2-6.1z"/><path d="M8.2 17.2c.6 1.9 2 3 3.8 3s3.2-1.1 3.8-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-hand" data-touch="hand" aria-label="手刹漂移" title="手刹 / 漂移" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19V6h4.4a3.5 3.5 0 0 1 0 7H9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-brake" data-touch="down" aria-label="刹车" title="刹车" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.8"/><path d="M18.2 7.6l-1.7 1.7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-gas" data-touch="up" aria-label="油门" title="油门" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5L12 6l6.5 6.5M5.5 19L12 12.5 18.5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <div id="rotate-hint"><b>请横屏游玩</b><span>旋转设备后自动继续</span></div>
 
@@ -1366,7 +1424,7 @@
   </div>
 </div>
 
-<!-- BUILD src-hash=a78d987b8ff4b285212b7d2758397be3 at=2026-11-29T14:15:22.918Z -->
+<!-- BUILD src-hash=bd1f30394cf581d0109d3a25e2176219 at=2026-11-30T05:30:48.550Z -->
 <script>
 (function(){
 'use strict';
@@ -59479,7 +59537,6 @@ const CAR_SPEC = {
   driftInputWindow: 0.7, // 手刹与方向键先后间隔上限（秒）
   driftHoldCutInterval: 0.6, // 长按手刹结算间隔（秒）
   driftHoldCutRatio: 0.82, // 长按手刹每次速度保留比例
-  driftSteerHoldDecay: 2, // 漂移中持续转向惩罚计时的衰减速度
   // 自动进入漂移状态的门槛（不是玩家主动起漂，而是"侧滑够大以至于该按漂移算"）
   driftLatEnterKmh: 32, // 横向速度阈值（约 32km/h，真正的大幅侧滑）
   driftSlipEnterDeg: 14, // 侧滑角阈值
@@ -59491,6 +59548,22 @@ const CAR_SPEC = {
   slipLatDrag: 1.6, // 半滑时侧滑被磨掉的速率（1/s）
   slipLockTime: 0.45, // 累计多久后锁胎（会乘稳定性系数与地面系数）
   slipLockDuration: 0.35, // 锁胎基础时长（秒）
+  // 轮胎饱和模型（摩擦圆）：占用率 u = √(转弯需求² + 横向擦地² + 纵向需求²)
+  // 三个分量都按当前可用侧向抓地归一化，u > 1 表示轮胎已在极限之外。
+  // 打滑 / 锁胎只看这个占用率，与"按住方向多久"完全无关。
+  tireScrubTime: 0.55, // 横向速度折算成需求的参考时间（越大越宽容）
+  tireBrakeCapMult: 1.25, // 刹车纵向能力系数（刹车比侧向更"耐用"）
+  tireThrottleCapMult: 1.35, // 加速纵向能力系数
+  tireSatEnter: 1.05, // 占用率超过该值开始打滑
+  tireSatGripPenalty: 0.94, // 饱和时侧向抓地最低折扣（按超出量渐变，不是一过线就扣）
+  // spec.grip 只是"基础向心加速度"，旧模型靠衰减率容错，实际能扛的横向加速度更大。
+  // 直接拿它当硬上限会让高速轻打方向就判打滑，这里补一个倍率还原手感。
+  tireLatCapMult: 1.95,
+  tireUtilSmooth: 12, // 占用率一阶低通（1/s），抑制单帧尖峰造成的"撕裂感"
+  // 喷氮气 / 释放电量时的容错：增压把纵向力放大，若照常占满摩擦圆，
+  // 在发夹弯、回头弯里一边喷一边打方向就必然打滑。这里单独降纵向占用、加侧向上限。
+  tireNitroLongMult: 0.55, // 氮气状态下纵向需求折算比例（越小越宽容）
+  tireNitroLatBonus: 0.20, // 氮气状态下侧向抓地上限加成（+20%）
   // 漂移中点手刹：摆角加大 + 半径内缩
   driftTapTuck: 0.9, // 侧滑保留比例（<1 → 车身向弯心收）
   driftTapYaw: 0.03, // 车头额外摆角（弧度，约 1.7°）
@@ -61307,8 +61380,7 @@ class Car {
     this.drafting = false; // 是否处于前车尾流中
     this.slipAngle = 0;
     this.driftAngle = 0;
-    this.steerHold = 0;
-    this.riskCheck = 0;
+    this.tireUtil = 0; // 轮胎占用率（0~∞，>1 视为打滑）
     this.lockTimer = 0;
     this.lockSpin = 0;
     this.lostControl = false;
@@ -61493,8 +61565,7 @@ class Car {
     this.driftTargetBump = 0;
     this.driftSteerHold = 0;
     this.angleYaw = 1;
-    this.steerHold = 0;
-    this.riskCheck = 0;
+    this.tireUtil = 0;
     this.lockTimer = 0;
     this.lockSpin = 0;
     this.lostControl = false;
@@ -61749,8 +61820,6 @@ class Car {
       this.lostControl = true;
       if (this.lockTimer <= 0) {
         this.lostControl = false;
-        this.steerHold = 0;
-        this.riskCheck = 0;
       }
     } else {
       this.lostControl = false;
@@ -61872,15 +61941,46 @@ class Car {
 
     // 摩擦圆：轮胎合力有上限，油门/刹车占用的纵向力越多，可用的侧向抓地越少。
     // 于是"一边满油一边满抓地过弯"不再成立：要么收油保线路，要么给油接受外抛。
-    const longUse = throttle ? clamp(drive / Math.max(1, spec.accel), 0, 1)
+    const longUseRaw = throttle ? clamp(drive / Math.max(1, spec.accel), 0, 1)
       : brake ? clamp(-drive / base.brakeAccel, 0, 1) : 0;
+    // 氮气是强制增压：纵向力被放大，若照常占满摩擦圆，发夹弯一边喷一边打方向必然滑
+    const longUse = boosting ? longUseRaw * base.tireNitroLongMult : longUseRaw;
     grip *= Math.sqrt(Math.max(0, 1 - base.frictionCircle * longUse * longUse));
 
     // 重心转移对整体侧向抓地的轻微影响：加速略增（后轴加载）、刹车略减（后轴卸载）
     grip *= 1 + wt * base.transferGrip;
 
-    // 半滑打滑的抓地惩罚：胎面已经横着擦，能提供的侧向力下降
-    if (slippingNow) grip *= base.slipGripMult;
+    // 半滑打滑的抓地惩罚：胎面已经横着擦，能提供的侧向力下降。
+    // 按"超出阈值多少"渐变，避免一过线就从满抓地跌到 72% 的硬切换（撕裂感来源）。
+    const slipLatKmh = Math.abs(vLateral) * 3.6;
+    if (slippingNow) {
+      const overT = clamp((slipLatKmh - base.slipEnterKmh) / 20, 0, 1);
+      grip *= 1 - (1 - base.slipGripMult) * overT;
+    }
+
+    // ---- 9.5 轮胎饱和（摩擦圆）：占用率 u = √(转弯² + 擦地² + 纵向²) ----
+    // 三个分量都按"当前可用侧向抓地"归一化，u > 1 表示轮胎已滑出极限。
+    // 打滑 / 锁胎只由这个占用率驱动，与"按住方向多久"完全无关。
+    // 喷氮气时给侧向一点额外容错，避免"出弯一点火就横着走"
+    const latCap = Math.max(4, grip * base.tireLatCapMult * (boosting ? 1 + base.tireNitroLatBonus : 1));
+    const cornerUse = (speedAbs * Math.abs(omega)) / latCap;
+    const scrubUse = Math.abs(vLateral) / (latCap * base.tireScrubTime);
+    const longCap = brake ? base.brakeAccel * base.tireBrakeCapMult
+      : throttle ? Math.max(1, spec.accel) * base.tireThrottleCapMult : Infinity;
+    const longUseSat = (Math.abs(drive) / longCap) * (boosting ? base.tireNitroLongMult : 1);
+    // 漂移是有意为之，不参与饱和判定，避免把正常甩尾当成失控
+    const tireUtilRaw = driftingEst ? 0
+      : Math.sqrt(cornerUse * cornerUse + scrubUse * scrubUse + longUseSat * longUseSat);
+    // 一阶低通：单个物理帧的尖峰不会立刻把车判成打滑
+    this.tireUtil += (tireUtilRaw - this.tireUtil) * Math.min(1, dt * base.tireUtilSmooth);
+    const tireUtil = this.tireUtil;
+    // 超出极限 → 侧向抓地按超出量渐变下滑（最多扣到 tireSatGripPenalty）
+    if (tireUtil > base.tireSatEnter) {
+      const over = Math.min(1, (tireUtil - base.tireSatEnter) / 0.5);
+      grip *= 1 - (1 - base.tireSatGripPenalty) * over;
+    }
+    const satOver = Math.max(0, tireUtil - base.tireSatEnter);
+    this.gripNow = grip; // 供运行时面板显示最终侧向抓地（m/s²）
 
     const latDecay = Math.exp(-grip * dt / 3.0);
     vLateral *= latDecay;
@@ -61891,20 +61991,27 @@ class Car {
       const drag = 0.05 + latKmh * 0.0022;
       vForward *= Math.max(0, 1 - drag * dt);
     }
-    // 半滑打滑的负面代价：横向擦地吃前向速度，且把剩余侧滑迅速磨掉
+    // 半滑打滑的负面代价：横向擦地吃前向速度，且把剩余侧滑迅速磨掉。
+    // 同样按滑移程度渐变：轻微擦胎只掉一点速，大幅横滑才重罚。
     if (slippingNow) {
-      vForward -= Math.sign(vForward) * base.slipDecel * dt;
-      vLateral *= Math.max(0, 1 - base.slipLatDrag * dt);
+      const overT = clamp((slipLatKmh - base.slipEnterKmh) / 20, 0.25, 1);
+      vForward -= Math.sign(vForward) * base.slipDecel * overT * dt;
+      vLateral *= Math.max(0, 1 - base.slipLatDrag * overT * dt);
     }
 
     // ---- 10. 漂移 / 半滑 / 锁胎 状态定型 ----
     // 漂移：只有手刹起漂（driftTimer 由 enterDrift 写入）才算，纯转向侧滑不算漂移。
     this.drifting = driftAllowed && this.driftTimer > 0 && speedAbs > 6 && this.lockTimer <= 0;
     this.sliding = latKmh > 8;
-    // 半滑：胎痕照出，但速度大幅下降；持续够久（受稳定性/地面影响）就短暂锁胎
-    this.slipping = slippingNow && !this.drifting && this.lockTimer <= 0;
+    // 打滑：横向速度够大（旧判定）或轮胎占用率超限（新模型）都会亮起。
+    const satActive = satOver > 0 && speedAbs > 6;
+    this.slipping = (slippingNow || satActive) && !this.drifting && this.lockTimer <= 0;
     if (this.slipping) {
-      this.slipTimer += dt * (spec.stabilityMult || 1) * (onGrass ? 2.2 : onSand ? 1.6 : 1);
+      // 只有真的横着滑、或需求明显超出极限，才会累积到锁胎；
+      // 单纯"正好压在极限上扫弯"不会平白锁胎。
+      const escalating = slippingNow || latKmh > 6 || satOver > 0.25;
+      const sev = escalating ? (slippingNow ? 1 : 0.55) * (1 + satOver * 1.2) : 0;
+      this.slipTimer += dt * (spec.stabilityMult || 1) * (onGrass ? 2.2 : onSand ? 1.6 : 1) * sev;
       if (this.slipTimer >= base.slipLockTime) {
         this.slipTimer = 0;
         this.lockTimer = base.slipLockDuration + Math.random() * 0.2;
@@ -61979,32 +62086,9 @@ class Car {
       this._settleDriftReward();
     }
 
-    // ---- 14. 持续转向的失控判定（仅玩家、非漂移、非锁胎） ----
-    if (this.isPlayer && !this.drifting && this.lockTimer <= 0) {
-      const steering = Math.abs(steerInput) > 0.05 && speedAbs > 5;
-      if (steering) this.steerHold += dt;
-      else this.steerHold = Math.max(0, this.steerHold - dt * 2.5);
-      if (this.steerHold > 4.5) {
-        this.riskCheck += dt;
-        if (this.riskCheck >= 1) {
-          this.riskCheck = 0;
-          const p = Math.min(0.85, (0.45 + Math.max(0, this.steerHold - 4.5) * 0.09) * spec.stabilityMult * 0.5);
-          if (Math.random() < p) {
-            this.lockTimer = 0.7 + Math.random() * 0.5;
-            this.lockSpin = (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.1);
-            this.lostControl = true;
-            this.justLocked = true;
-            this.steerHold = 0;
-            this.drifting = false;
-          }
-        }
-      }
-    } else if (this.drifting) {
-      // 漂移中衰减计时，避免出弯瞬间带着旧值被误判失控
-      this.steerHold = Math.max(0, this.steerHold - dt * base.driftSteerHoldDecay);
-    } else {
-      this.steerHold = Math.max(0, this.steerHold - dt * 2.5);
-    }
+    // ---- 14. 失控判定 ----
+    // 旧版按"按住方向 >4.5s + 每秒随机"触发锁胎，手感玄学且与抓地力无关，已移除。
+    // 现在锁胎只由 9.5 节的轮胎占用率驱动。
 
     // ---- 15. 重建世界速度并积分位置 ----
     const startX = this.x;
@@ -63910,6 +63994,18 @@ const campaignEl = document.getElementById('campaign');
 const keysGridEl = document.getElementById('keys-grid');
 const shopGridEl = document.getElementById('shop-grid');
 const campGridEl = document.getElementById('camp-grid');
+const perfPanelEl = document.getElementById('perf-panel');
+const perfRowFpsEl = document.getElementById('perf-row-fps');
+const perfFpsEl = document.getElementById('perf-fps');
+const perfFtimeEl = document.getElementById('perf-ftime');
+const perfCallsEl = document.getElementById('perf-calls');
+const perfTrisEl = document.getElementById('perf-tris');
+const perfResEl = document.getElementById('perf-res');
+const perfRowUtilEl = document.getElementById('perf-row-util');
+const perfUtilEl = document.getElementById('perf-util');
+const perfSlipEl = document.getElementById('perf-slip');
+const perfGripEl = document.getElementById('perf-grip');
+const perfTireEl = document.getElementById('perf-tire');
 
 // ---------------- 持久化 ----------------
 const store = {
@@ -64048,6 +64144,11 @@ touchBtns.forEach((btn) => {
   btn.addEventListener('lostpointercapture', release);
   // 长按按钮会弹出系统菜单，干扰驾驶
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+
+// 兜底：触控区内的长按选中/文字识别/拖拽一律阻止（部分安卓浏览器不走 pointerdown）
+['contextmenu', 'selectstart', 'dragstart'].forEach((type) => {
+  touchControlsEl.addEventListener(type, (e) => e.preventDefault());
 });
 
 // 虚拟按键只在比赛进行中显示，菜单里保持隐藏
@@ -64676,7 +64777,7 @@ function updateHUD() {
   if (!track || !player) return;
   setText(timeEl, 'time', fmt(state.time));
   setHTML(rankEl, 'rank', `${currentRank()}<span>/2</span>`);
-  const laps = track.def.laps;
+  const laps = track.closed ? track.def.laps : 1;
   const lap = Math.min(laps, Math.max(1, state.lapsDone + 1));
   setHTML(lapEl, 'lap', `${lap}<span>/${laps}</span>`);
   setText(speedEl, 'speed', String(Math.round(Math.abs(player.groundSpeed ?? player.speed) * 3.6)));
@@ -64713,7 +64814,7 @@ function updateHUD() {
   }
 
   if (state.twoPlayer && rival) {
-    const laps = track.def.laps;
+    const laps = track.closed ? track.def.laps : 1;
     const P = track.lapDistance || track.length;
     const t = Math.max(0, rival.traveled);
     const lap = Math.min(laps, Math.floor(t / P) + 1);
@@ -64991,14 +65092,29 @@ function makeCarItem(car, i, onClick) {
   return btn;
 }
 
+// 单人车库：第一次点击选中，点同一台车第二次进入赛道选择。
+// 用独立标记而不是 state.carIndex 判断，避免"首次进入车库时默认已选中的那台"
+// 被一次点击就直接跳过选车界面。
+let soloPickedIndex = -1;
+
+function onSoloCarClick(i) {
+  if (soloPickedIndex === i) {
+    confirmCar();
+    return;
+  }
+  selectCar(i);
+  soloPickedIndex = i;
+}
+
 function buildCarList() {
   // 副标题跟随实际车数，避免"8 台超跑"这类过期文案
   const sub = document.querySelector('#garage .select-head .sub');
   if (sub) sub.textContent = `SELECT MACHINE · ${CARS.length} 台超跑`;
   carListEl.innerHTML = '';
   carListDuoEl.innerHTML = '';
+  soloPickedIndex = -1;
   CARS.forEach((car, i) => {
-    carListEl.appendChild(makeCarItem(car, i, () => selectCar(i)));
+    carListEl.appendChild(makeCarItem(car, i, () => onSoloCarClick(i)));
     carListDuoEl.appendChild(makeCarItem(car, i, () => assignCar(i)));
   });
 }
@@ -65145,6 +65261,7 @@ function showGarage() {
   state.phase = 'garage';
   state.mode = 'free';
   state.campaignTargets = null;
+  soloPickedIndex = -1;
   clearTouchInput();
   syncTouchControls();
   garageEl.classList.remove('hidden');
@@ -65609,6 +65726,19 @@ function chooseTrack(def) {
   resChange.textContent = '更换赛道';
 
   const openTrack = def.closed === false;
+  // 非闭环赛道物理上只能跑 1 圈（开到尽头就结束），圈数下拉框要锁死为 1。
+  // 否则会出现"下拉框仍显示 2 圈、实际只有一条赛道"，冲线永远判定不了。
+  const lapsEl = document.getElementById('opt-laps');
+  if (lapsEl) {
+    if (openTrack) {
+      if (!lapsEl.disabled) lapsEl.dataset.prev = lapsEl.value;
+      lapsEl.value = '1';
+      lapsEl.disabled = true;
+    } else if (lapsEl.disabled) {
+      lapsEl.disabled = false;
+      if (lapsEl.dataset.prev) lapsEl.value = lapsEl.dataset.prev;
+    }
+  }
   const laps = openTrack ? 1 : Math.max(1, Math.min(5, trackOption('opt-laps', 2) || 2));
   // 检查点：下拉框选"跟随赛道"时保留赛道自带的 gateFractions。
   // 原实现无条件用下拉框重建（默认 3 个、等距），内置/生成/自绘赛道精心放置的
@@ -65747,7 +65877,7 @@ function endRace() {
     updateCoins();
 
     resRankEl.textContent = `第 ${state.finalRank} 名`;
-    resSubEl.textContent = state.finalRank === 1 ? 'RACE WINNER' : 'RACE FINISHED';
+    resSubEl.textContent = state.finalRank === 1 ? '冲线成功 · RACE WINNER' : '冲线成功 · RACE FINISHED';
     resStarsEl.textContent = '';
     resNoteEl.textContent = `金币 +${gained}`;
     resL1.textContent = '总用时';
@@ -65770,10 +65900,15 @@ function finishPlayer() {
 function checkProgress() {
   const P = track.lapDistance || track.length;
   const gates = track.gateFractions;
-  const laps = track.def.laps;
+  // 非闭环只有 1 圈：即使 def.laps 残留为 2（切换赛道遗留），也按 1 圈判定，
+  // 否则终点线在赛道尽头，traveled 永远到不了 2 倍里程，冲线会完全不触发。
+  const laps = track.closed ? track.def.laps : 1;
   // 冲线必须在路面内完成：只靠 traveled 判定时，贴着外侧路缘甚至已冲到
   // 路基外的车也会被判为过线（视觉上就是"冲出赛道却完赛"）。
   const inLane = (car) => Math.abs(car.offset) <= track.halfWidth;
+  // 非闭环赛道用"沿中心线的绝对里程 s"判定冲线：traveled 是逐帧累加并做防抖丢弃，
+  // 撞墙/擦墙会丢掉部分增量，长赛道上累积误差可能吃掉终点前 12m 的缓冲，永远差一点。
+  const openTrack = !track.closed;
 
   if (!player.finished) {
     while (
@@ -65785,7 +65920,10 @@ function checkProgress() {
       toast(`检查点 ${state.gatesPassed}/${gates.length}`, 1200);
     }
 
-    if (player.traveled >= (state.lapsDone + 1) * P && inLane(player)) {
+    const lapReached = openTrack
+      ? player.s >= track.finishS - 0.5
+      : player.traveled >= (state.lapsDone + 1) * P;
+    if (lapReached && inLane(player)) {
       state.lapsDone += 1;
       const lapTime = state.time - state.lapStartTime;
       state.lapStartTime = state.time;
@@ -65793,6 +65931,10 @@ function checkProgress() {
 
       // 圈速只放在顶部时间条下方，避免大字号提示挡住相机正中心
       showLapSplit(1, state.lapsDone, lapTime);
+      // 冲过终点线但还没跑完设定圈数时，明确提示剩余圈数，避免误以为已完赛
+      if (state.lapsDone < laps) {
+        toast(`第 ${state.lapsDone} 圈完成 · 还剩 ${laps - state.lapsDone} 圈`, 2000);
+      }
 
       if (state.lapsDone >= laps) {
         finishPlayer();
@@ -65813,7 +65955,10 @@ function checkProgress() {
         showLapSplit(2, state.lapsDone2, lapTime2);
       }
     }
-    if (rival.traveled >= laps * P) {
+    const rivalReached = openTrack
+      ? rival.s >= track.finishS - 0.5
+      : rival.traveled >= laps * P;
+    if (rivalReached) {
       rival.finished = true;
       rival.finishTime = state.twoPlayer ? state.time2 : state.time;
       if (state.twoPlayer) {
@@ -66059,10 +66204,39 @@ function drawFrame() {
   }
 }
 
+// ---------------- 运行时面板（本地统计，0 积分消耗） ----------------
+// 每 0.25s 刷新一次，避免每帧写 DOM 引起的样式重算。
+const perfStat = { acc: 0, frames: 0 };
+function updatePerfPanel(dt) {
+  perfStat.acc += dt;
+  perfStat.frames += 1;
+  if (perfStat.acc < 0.25) return;
+  const fps = perfStat.frames / perfStat.acc;
+  const ms = (perfStat.acc / perfStat.frames) * 1000;
+  perfStat.acc = 0;
+  perfStat.frames = 0;
+  const info = renderer.info;
+  perfFpsEl.textContent = fps.toFixed(0);
+  perfRowFpsEl.classList.toggle('warn', fps < 45);
+  perfFtimeEl.textContent = ms.toFixed(1) + ' ms';
+  perfCallsEl.textContent = String(info.render.calls);
+  perfTrisEl.textContent = info.render.triangles.toLocaleString();
+  perfResEl.textContent = info.memory.geometries + 'G · ' + info.memory.textures + 'T';
+  if (player) {
+    const util = player.tireUtil || 0;
+    perfUtilEl.textContent = util.toFixed(2);
+    perfRowUtilEl.classList.toggle('warn', util > 1);
+    perfSlipEl.textContent = (player.slipDeg || 0).toFixed(0) + '°';
+    perfGripEl.textContent = (player.gripNow || 0).toFixed(1);
+    perfTireEl.textContent = player.tireState || '--';
+  }
+}
+
 function tick() {
   rafId = requestAnimationFrame(tick);
   const realDt = Math.min(clock.getDelta(), 0.25);
   update(realDt);
+  updatePerfPanel(realDt);
   // 车库/商店/暂停等面板已整屏遮住画面，此时不必重绘 3D（省整帧 GPU）
   if (UI_PHASES.includes(state.phase) || paused) return;
   drawFrame();
@@ -66083,6 +66257,13 @@ document.addEventListener('visibilitychange', () => {
 function restart() {
   resetRace();
 }
+
+// F9 开关运行时面板
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'F9') return;
+  e.preventDefault();
+  perfPanelEl.classList.toggle('hidden');
+});
 
 // ---------------- 按钮 ----------------
 function setMode(two) {

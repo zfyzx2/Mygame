@@ -255,6 +255,11 @@ touchBtns.forEach((btn) => {
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 });
 
+// 兜底：触控区内的长按选中/文字识别/拖拽一律阻止（部分安卓浏览器不走 pointerdown）
+['contextmenu', 'selectstart', 'dragstart'].forEach((type) => {
+  touchControlsEl.addEventListener(type, (e) => e.preventDefault());
+});
+
 // 虚拟按键只在比赛进行中显示，菜单里保持隐藏
 let touchShown = false;
 function syncTouchControls() {
@@ -881,7 +886,7 @@ function updateHUD() {
   if (!track || !player) return;
   setText(timeEl, 'time', fmt(state.time));
   setHTML(rankEl, 'rank', `${currentRank()}<span>/2</span>`);
-  const laps = track.def.laps;
+  const laps = track.closed ? track.def.laps : 1;
   const lap = Math.min(laps, Math.max(1, state.lapsDone + 1));
   setHTML(lapEl, 'lap', `${lap}<span>/${laps}</span>`);
   setText(speedEl, 'speed', String(Math.round(Math.abs(player.groundSpeed ?? player.speed) * 3.6)));
@@ -918,7 +923,7 @@ function updateHUD() {
   }
 
   if (state.twoPlayer && rival) {
-    const laps = track.def.laps;
+    const laps = track.closed ? track.def.laps : 1;
     const P = track.lapDistance || track.length;
     const t = Math.max(0, rival.traveled);
     const lap = Math.min(laps, Math.floor(t / P) + 1);
@@ -1196,14 +1201,29 @@ function makeCarItem(car, i, onClick) {
   return btn;
 }
 
+// 单人车库：第一次点击选中，点同一台车第二次进入赛道选择。
+// 用独立标记而不是 state.carIndex 判断，避免"首次进入车库时默认已选中的那台"
+// 被一次点击就直接跳过选车界面。
+let soloPickedIndex = -1;
+
+function onSoloCarClick(i) {
+  if (soloPickedIndex === i) {
+    confirmCar();
+    return;
+  }
+  selectCar(i);
+  soloPickedIndex = i;
+}
+
 function buildCarList() {
   // 副标题跟随实际车数，避免"8 台超跑"这类过期文案
   const sub = document.querySelector('#garage .select-head .sub');
   if (sub) sub.textContent = `SELECT MACHINE · ${CARS.length} 台超跑`;
   carListEl.innerHTML = '';
   carListDuoEl.innerHTML = '';
+  soloPickedIndex = -1;
   CARS.forEach((car, i) => {
-    carListEl.appendChild(makeCarItem(car, i, () => selectCar(i)));
+    carListEl.appendChild(makeCarItem(car, i, () => onSoloCarClick(i)));
     carListDuoEl.appendChild(makeCarItem(car, i, () => assignCar(i)));
   });
 }
@@ -1350,6 +1370,7 @@ function showGarage() {
   state.phase = 'garage';
   state.mode = 'free';
   state.campaignTargets = null;
+  soloPickedIndex = -1;
   clearTouchInput();
   syncTouchControls();
   garageEl.classList.remove('hidden');
@@ -1814,6 +1835,19 @@ function chooseTrack(def) {
   resChange.textContent = '更换赛道';
 
   const openTrack = def.closed === false;
+  // 非闭环赛道物理上只能跑 1 圈（开到尽头就结束），圈数下拉框要锁死为 1。
+  // 否则会出现"下拉框仍显示 2 圈、实际只有一条赛道"，冲线永远判定不了。
+  const lapsEl = document.getElementById('opt-laps');
+  if (lapsEl) {
+    if (openTrack) {
+      if (!lapsEl.disabled) lapsEl.dataset.prev = lapsEl.value;
+      lapsEl.value = '1';
+      lapsEl.disabled = true;
+    } else if (lapsEl.disabled) {
+      lapsEl.disabled = false;
+      if (lapsEl.dataset.prev) lapsEl.value = lapsEl.dataset.prev;
+    }
+  }
   const laps = openTrack ? 1 : Math.max(1, Math.min(5, trackOption('opt-laps', 2) || 2));
   // 检查点：下拉框选"跟随赛道"时保留赛道自带的 gateFractions。
   // 原实现无条件用下拉框重建（默认 3 个、等距），内置/生成/自绘赛道精心放置的
@@ -1975,10 +2009,15 @@ function finishPlayer() {
 function checkProgress() {
   const P = track.lapDistance || track.length;
   const gates = track.gateFractions;
-  const laps = track.def.laps;
+  // 非闭环只有 1 圈：即使 def.laps 残留为 2（切换赛道遗留），也按 1 圈判定，
+  // 否则终点线在赛道尽头，traveled 永远到不了 2 倍里程，冲线会完全不触发。
+  const laps = track.closed ? track.def.laps : 1;
   // 冲线必须在路面内完成：只靠 traveled 判定时，贴着外侧路缘甚至已冲到
   // 路基外的车也会被判为过线（视觉上就是"冲出赛道却完赛"）。
   const inLane = (car) => Math.abs(car.offset) <= track.halfWidth;
+  // 非闭环赛道用"沿中心线的绝对里程 s"判定冲线：traveled 是逐帧累加并做防抖丢弃，
+  // 撞墙/擦墙会丢掉部分增量，长赛道上累积误差可能吃掉终点前 12m 的缓冲，永远差一点。
+  const openTrack = !track.closed;
 
   if (!player.finished) {
     while (
@@ -1990,7 +2029,10 @@ function checkProgress() {
       toast(`检查点 ${state.gatesPassed}/${gates.length}`, 1200);
     }
 
-    if (player.traveled >= (state.lapsDone + 1) * P && inLane(player)) {
+    const lapReached = openTrack
+      ? player.s >= track.finishS - 0.5
+      : player.traveled >= (state.lapsDone + 1) * P;
+    if (lapReached && inLane(player)) {
       state.lapsDone += 1;
       const lapTime = state.time - state.lapStartTime;
       state.lapStartTime = state.time;
@@ -2022,7 +2064,10 @@ function checkProgress() {
         showLapSplit(2, state.lapsDone2, lapTime2);
       }
     }
-    if (rival.traveled >= laps * P) {
+    const rivalReached = openTrack
+      ? rival.s >= track.finishS - 0.5
+      : rival.traveled >= laps * P;
+    if (rivalReached) {
       rival.finished = true;
       rival.finishTime = state.twoPlayer ? state.time2 : state.time;
       if (state.twoPlayer) {
