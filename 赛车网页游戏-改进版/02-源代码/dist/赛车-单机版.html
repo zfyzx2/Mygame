@@ -218,6 +218,11 @@
   /* ---------- 触控驾驶（手机 / 平板） ---------- */
   html, body { overscroll-behavior: none; }
   #canvas-host { touch-action: none; }
+  /* 触屏：禁止长按选中/文字识别/系统菜单，避免按住油门、手刹时被浏览器打断 */
+  body.touch-ui, body.touch-ui #ui {
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
   body.touch-ui .hint { display: none; }
   #touch-controls {
     position: absolute; inset: 0; z-index: 15;
@@ -245,7 +250,13 @@
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
     transition: background 0.08s, transform 0.08s, border-color 0.08s;
+  }
+  /* 图标按钮：图标不参与文字选择，长按不会触发识别 */
+  .touch-btn svg {
+    width: 46%; height: 46%; display: block;
+    fill: currentColor; pointer-events: none;
   }
   .touch-btn.pressed {
     background: rgba(53, 224, 255, 0.35); border-color: rgba(53, 224, 255, 0.95);
@@ -1153,10 +1164,18 @@
         <button type="button" class="touch-btn steer" data-touch="left" aria-label="左转">◀</button>
         <button type="button" class="touch-btn steer" data-touch="right" aria-label="右转">▶</button>
       </div>
-      <button type="button" class="touch-btn touch-nitro" data-touch="nitro" aria-label="氮气或电量">氮气</button>
-      <button type="button" class="touch-btn touch-hand" data-touch="hand" aria-label="手刹漂移">手刹</button>
-      <button type="button" class="touch-btn touch-brake" data-touch="down" aria-label="刹车">刹车</button>
-      <button type="button" class="touch-btn touch-gas" data-touch="up" aria-label="油门">油门</button>
+      <button type="button" class="touch-btn touch-nitro" data-touch="nitro" aria-label="氮气或电量" title="氮气 / 电量" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6c2.7 3.5 4.7 6 4.7 8.9a4.7 4.7 0 0 1-9.4 0c0-2.9 1.2-4.6 2.7-6.5 0 1.9.7 3.1 1.8 3.7-.2-2.1-.2-4.4.2-6.1z"/><path d="M8.2 17.2c.6 1.9 2 3 3.8 3s3.2-1.1 3.8-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-hand" data-touch="hand" aria-label="手刹漂移" title="手刹 / 漂移" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19V6h4.4a3.5 3.5 0 0 1 0 7H9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-brake" data-touch="down" aria-label="刹车" title="刹车" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.8"/><path d="M18.2 7.6l-1.7 1.7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" class="touch-btn touch-gas" data-touch="up" aria-label="油门" title="油门" draggable="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5L12 6l6.5 6.5M5.5 19L12 12.5 18.5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <div id="rotate-hint"><b>请横屏游玩</b><span>旋转设备后自动继续</span></div>
 
@@ -1405,7 +1424,7 @@
   </div>
 </div>
 
-<!-- BUILD src-hash=5385d5f65821f87fac374b5011edeb57 at=2026-11-30T05:18:18.442Z -->
+<!-- BUILD src-hash=bd1f30394cf581d0109d3a25e2176219 at=2026-11-30T05:30:48.550Z -->
 <script>
 (function(){
 'use strict';
@@ -64127,6 +64146,11 @@ touchBtns.forEach((btn) => {
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 });
 
+// 兜底：触控区内的长按选中/文字识别/拖拽一律阻止（部分安卓浏览器不走 pointerdown）
+['contextmenu', 'selectstart', 'dragstart'].forEach((type) => {
+  touchControlsEl.addEventListener(type, (e) => e.preventDefault());
+});
+
 // 虚拟按键只在比赛进行中显示，菜单里保持隐藏
 let touchShown = false;
 function syncTouchControls() {
@@ -65068,14 +65092,29 @@ function makeCarItem(car, i, onClick) {
   return btn;
 }
 
+// 单人车库：第一次点击选中，点同一台车第二次进入赛道选择。
+// 用独立标记而不是 state.carIndex 判断，避免"首次进入车库时默认已选中的那台"
+// 被一次点击就直接跳过选车界面。
+let soloPickedIndex = -1;
+
+function onSoloCarClick(i) {
+  if (soloPickedIndex === i) {
+    confirmCar();
+    return;
+  }
+  selectCar(i);
+  soloPickedIndex = i;
+}
+
 function buildCarList() {
   // 副标题跟随实际车数，避免"8 台超跑"这类过期文案
   const sub = document.querySelector('#garage .select-head .sub');
   if (sub) sub.textContent = `SELECT MACHINE · ${CARS.length} 台超跑`;
   carListEl.innerHTML = '';
   carListDuoEl.innerHTML = '';
+  soloPickedIndex = -1;
   CARS.forEach((car, i) => {
-    carListEl.appendChild(makeCarItem(car, i, () => selectCar(i)));
+    carListEl.appendChild(makeCarItem(car, i, () => onSoloCarClick(i)));
     carListDuoEl.appendChild(makeCarItem(car, i, () => assignCar(i)));
   });
 }
@@ -65222,6 +65261,7 @@ function showGarage() {
   state.phase = 'garage';
   state.mode = 'free';
   state.campaignTargets = null;
+  soloPickedIndex = -1;
   clearTouchInput();
   syncTouchControls();
   garageEl.classList.remove('hidden');

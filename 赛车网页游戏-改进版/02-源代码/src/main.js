@@ -255,6 +255,11 @@ touchBtns.forEach((btn) => {
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
 });
 
+// 兜底：触控区内的长按选中/文字识别/拖拽一律阻止（部分安卓浏览器不走 pointerdown）
+['contextmenu', 'selectstart', 'dragstart'].forEach((type) => {
+  touchControlsEl.addEventListener(type, (e) => e.preventDefault());
+});
+
 // 虚拟按键只在比赛进行中显示，菜单里保持隐藏
 let touchShown = false;
 function syncTouchControls() {
@@ -1196,14 +1201,29 @@ function makeCarItem(car, i, onClick) {
   return btn;
 }
 
+// 单人车库：第一次点击选中，点同一台车第二次进入赛道选择。
+// 用独立标记而不是 state.carIndex 判断，避免"首次进入车库时默认已选中的那台"
+// 被一次点击就直接跳过选车界面。
+let soloPickedIndex = -1;
+
+function onSoloCarClick(i) {
+  if (soloPickedIndex === i) {
+    confirmCar();
+    return;
+  }
+  selectCar(i);
+  soloPickedIndex = i;
+}
+
 function buildCarList() {
   // 副标题跟随实际车数，避免"8 台超跑"这类过期文案
   const sub = document.querySelector('#garage .select-head .sub');
   if (sub) sub.textContent = `SELECT MACHINE · ${CARS.length} 台超跑`;
   carListEl.innerHTML = '';
   carListDuoEl.innerHTML = '';
+  soloPickedIndex = -1;
   CARS.forEach((car, i) => {
-    carListEl.appendChild(makeCarItem(car, i, () => selectCar(i)));
+    carListEl.appendChild(makeCarItem(car, i, () => onSoloCarClick(i)));
     carListDuoEl.appendChild(makeCarItem(car, i, () => assignCar(i)));
   });
 }
@@ -1350,6 +1370,7 @@ function showGarage() {
   state.phase = 'garage';
   state.mode = 'free';
   state.campaignTargets = null;
+  soloPickedIndex = -1;
   clearTouchInput();
   syncTouchControls();
   garageEl.classList.remove('hidden');
