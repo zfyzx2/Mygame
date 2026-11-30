@@ -87,12 +87,16 @@ export const CAR_SPEC = {
   tireScrubTime: 0.55, // 横向速度折算成需求的参考时间（越大越宽容）
   tireBrakeCapMult: 1.25, // 刹车纵向能力系数（刹车比侧向更"耐用"）
   tireThrottleCapMult: 1.35, // 加速纵向能力系数
-  tireSatEnter: 1.0, // 占用率超过该值开始打滑
-  tireSatGripPenalty: 0.9, // 饱和时侧向抓地最低折扣（按超出量渐变，不是一过线就扣）
+  tireSatEnter: 1.05, // 占用率超过该值开始打滑
+  tireSatGripPenalty: 0.94, // 饱和时侧向抓地最低折扣（按超出量渐变，不是一过线就扣）
   // spec.grip 只是"基础向心加速度"，旧模型靠衰减率容错，实际能扛的横向加速度更大。
   // 直接拿它当硬上限会让高速轻打方向就判打滑，这里补一个倍率还原手感。
-  tireLatCapMult: 1.8,
+  tireLatCapMult: 1.95,
   tireUtilSmooth: 12, // 占用率一阶低通（1/s），抑制单帧尖峰造成的"撕裂感"
+  // 喷氮气 / 释放电量时的容错：增压把纵向力放大，若照常占满摩擦圆，
+  // 在发夹弯、回头弯里一边喷一边打方向就必然打滑。这里单独降纵向占用、加侧向上限。
+  tireNitroLongMult: 0.55, // 氮气状态下纵向需求折算比例（越小越宽容）
+  tireNitroLatBonus: 0.20, // 氮气状态下侧向抓地上限加成（+20%）
   // 漂移中点手刹：摆角加大 + 半径内缩
   driftTapTuck: 0.9, // 侧滑保留比例（<1 → 车身向弯心收）
   driftTapYaw: 0.03, // 车头额外摆角（弧度，约 1.7°）
@@ -2470,8 +2474,10 @@ export class Car {
 
     // 摩擦圆：轮胎合力有上限，油门/刹车占用的纵向力越多，可用的侧向抓地越少。
     // 于是"一边满油一边满抓地过弯"不再成立：要么收油保线路，要么给油接受外抛。
-    const longUse = throttle ? clamp(drive / Math.max(1, spec.accel), 0, 1)
+    const longUseRaw = throttle ? clamp(drive / Math.max(1, spec.accel), 0, 1)
       : brake ? clamp(-drive / base.brakeAccel, 0, 1) : 0;
+    // 氮气是强制增压：纵向力被放大，若照常占满摩擦圆，发夹弯一边喷一边打方向必然滑
+    const longUse = boosting ? longUseRaw * base.tireNitroLongMult : longUseRaw;
     grip *= Math.sqrt(Math.max(0, 1 - base.frictionCircle * longUse * longUse));
 
     // 重心转移对整体侧向抓地的轻微影响：加速略增（后轴加载）、刹车略减（后轴卸载）
@@ -2488,12 +2494,13 @@ export class Car {
     // ---- 9.5 轮胎饱和（摩擦圆）：占用率 u = √(转弯² + 擦地² + 纵向²) ----
     // 三个分量都按"当前可用侧向抓地"归一化，u > 1 表示轮胎已滑出极限。
     // 打滑 / 锁胎只由这个占用率驱动，与"按住方向多久"完全无关。
-    const latCap = Math.max(4, grip * base.tireLatCapMult);
+    // 喷氮气时给侧向一点额外容错，避免"出弯一点火就横着走"
+    const latCap = Math.max(4, grip * base.tireLatCapMult * (boosting ? 1 + base.tireNitroLatBonus : 1));
     const cornerUse = (speedAbs * Math.abs(omega)) / latCap;
     const scrubUse = Math.abs(vLateral) / (latCap * base.tireScrubTime);
     const longCap = brake ? base.brakeAccel * base.tireBrakeCapMult
       : throttle ? Math.max(1, spec.accel) * base.tireThrottleCapMult : Infinity;
-    const longUseSat = Math.abs(drive) / longCap;
+    const longUseSat = (Math.abs(drive) / longCap) * (boosting ? base.tireNitroLongMult : 1);
     // 漂移是有意为之，不参与饱和判定，避免把正常甩尾当成失控
     const tireUtilRaw = driftingEst ? 0
       : Math.sqrt(cornerUse * cornerUse + scrubUse * scrubUse + longUseSat * longUseSat);

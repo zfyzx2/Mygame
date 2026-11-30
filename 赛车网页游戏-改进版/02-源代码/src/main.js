@@ -881,7 +881,7 @@ function updateHUD() {
   if (!track || !player) return;
   setText(timeEl, 'time', fmt(state.time));
   setHTML(rankEl, 'rank', `${currentRank()}<span>/2</span>`);
-  const laps = track.def.laps;
+  const laps = track.closed ? track.def.laps : 1;
   const lap = Math.min(laps, Math.max(1, state.lapsDone + 1));
   setHTML(lapEl, 'lap', `${lap}<span>/${laps}</span>`);
   setText(speedEl, 'speed', String(Math.round(Math.abs(player.groundSpeed ?? player.speed) * 3.6)));
@@ -918,7 +918,7 @@ function updateHUD() {
   }
 
   if (state.twoPlayer && rival) {
-    const laps = track.def.laps;
+    const laps = track.closed ? track.def.laps : 1;
     const P = track.lapDistance || track.length;
     const t = Math.max(0, rival.traveled);
     const lap = Math.min(laps, Math.floor(t / P) + 1);
@@ -1814,6 +1814,19 @@ function chooseTrack(def) {
   resChange.textContent = '更换赛道';
 
   const openTrack = def.closed === false;
+  // 非闭环赛道物理上只能跑 1 圈（开到尽头就结束），圈数下拉框要锁死为 1。
+  // 否则会出现"下拉框仍显示 2 圈、实际只有一条赛道"，冲线永远判定不了。
+  const lapsEl = document.getElementById('opt-laps');
+  if (lapsEl) {
+    if (openTrack) {
+      if (!lapsEl.disabled) lapsEl.dataset.prev = lapsEl.value;
+      lapsEl.value = '1';
+      lapsEl.disabled = true;
+    } else if (lapsEl.disabled) {
+      lapsEl.disabled = false;
+      if (lapsEl.dataset.prev) lapsEl.value = lapsEl.dataset.prev;
+    }
+  }
   const laps = openTrack ? 1 : Math.max(1, Math.min(5, trackOption('opt-laps', 2) || 2));
   // 检查点：下拉框选"跟随赛道"时保留赛道自带的 gateFractions。
   // 原实现无条件用下拉框重建（默认 3 个、等距），内置/生成/自绘赛道精心放置的
@@ -1975,7 +1988,9 @@ function finishPlayer() {
 function checkProgress() {
   const P = track.lapDistance || track.length;
   const gates = track.gateFractions;
-  const laps = track.def.laps;
+  // 非闭环只有 1 圈：即使 def.laps 残留为 2（切换赛道遗留），也按 1 圈判定，
+  // 否则终点线在赛道尽头，traveled 永远到不了 2 倍里程，冲线会完全不触发。
+  const laps = track.closed ? track.def.laps : 1;
   // 冲线必须在路面内完成：只靠 traveled 判定时，贴着外侧路缘甚至已冲到
   // 路基外的车也会被判为过线（视觉上就是"冲出赛道却完赛"）。
   const inLane = (car) => Math.abs(car.offset) <= track.halfWidth;

@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-29T15:38:53.049Z",
+  "at": "2026-11-30T05:04:56.001Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -11,11 +11,11 @@
     ],
     [
       "src/track.js",
-      "1d034a700fb36c496b355958131981db"
+      "2b15ce9ba00bd0d9a3de5642002c1417"
     ],
     [
       "src/car.js",
-      "3f7842212d82e4ae5fb1da3926d3fb31"
+      "74b208284d0e88ec62bcd62a21ac0329"
     ],
     [
       "src/ai.js",
@@ -27,7 +27,7 @@
     ],
     [
       "src/cars.js",
-      "282119ba357dc733cdaaa9b1f10bdbef"
+      "ad1583c75728ba549ce4f7f884132782"
     ],
     [
       "src/skid.js",
@@ -51,7 +51,7 @@
     ],
     [
       "src/main.js",
-      "16c08bfc1c75768fa66d810ae8cb62df"
+      "d078f0905d77d4601dde5baabc6635b7"
     ]
   ]
 }
