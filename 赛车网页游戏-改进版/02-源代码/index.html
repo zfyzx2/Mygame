@@ -906,6 +906,7 @@
   }
   .set-row span { width: 150px; color: #9fc0cc; }
   .set-row input[type=range] { flex: 1; accent-color: #35e0ff; }
+  .set-row input[type=checkbox] { width: 18px; height: 18px; margin-left: auto; accent-color: #35e0ff; cursor: pointer; }
   .set-row b { width: 52px; text-align: right; color: #8fe0ff; font-variant-numeric: tabular-nums; }
   .set-sub { margin: 16px 0 8px; font-size: 11px; letter-spacing: 2px; color: #7fa3b0; text-align: center; flex: 0 0 auto; }
   .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1385,6 +1386,14 @@
           <input type="range" id="set-gen" min="6" max="60" step="6" value="30" />
           <b id="set-gen-val">30</b>
         </div>
+        <div class="set-row">
+          <span>虚拟车（整场回放）</span>
+          <input type="checkbox" id="set-ghost" checked />
+        </div>
+        <div class="set-row">
+          <span>辅助路线（最佳轨迹箭头）</span>
+          <input type="checkbox" id="set-line" checked />
+        </div>
         <div class="set-sub">自定义键位（点击后按下新按键）</div>
         <div class="keys-grid" id="keys-grid"></div>
         <div class="panel-actions">
@@ -1562,6 +1571,6 @@
   }
 }
 </script>
-<script type="module" src="./src/main.js?v=31"></script>
+<script type="module" src="./src/main.js?v=32"></script>
 </body>
 </html>

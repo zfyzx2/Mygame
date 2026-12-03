@@ -1,14 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=31';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=31';
-import { AIController } from './ai.js?v=31';
-import { CARS, radarSvg } from './cars.js?v=31';
-import { DriftEffects } from './skid.js?v=31';
-import { resolveTheme } from './scenery.js?v=31';
-import { TrackEditor } from './editor.js?v=31';
-import { generateTracks } from './generated.js?v=31';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=31';
-import { AudioEngine } from './audio.js?v=31';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=32';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=32';
+import { AIController } from './ai.js?v=32';
+import { CARS, radarSvg } from './cars.js?v=32';
+import { DriftEffects } from './skid.js?v=32';
+import { resolveTheme } from './scenery.js?v=32';
+import { TrackEditor } from './editor.js?v=32';
+import { generateTracks } from './generated.js?v=32';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=32';
+import { AudioEngine } from './audio.js?v=32';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=32';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -427,6 +428,125 @@ let player = null;
 let rival = null;
 let ai = null;
 
+// 虚拟车（最佳圈幽灵）：录制当前圈 → 落盘 → 下次同赛道回放
+let ghostPlayer = null;
+let ghostKey = null;
+let ghostRecord = null;
+// 整场纪录：从起跑灯到冲线的完整轨迹，按赛道 + 圈数分开存
+let raceKey = null;
+let raceRecord = null;
+const ghostRecorder = new GhostRecorder();
+const raceRecorder = new GhostRecorder();
+// 最佳轨迹辅助箭头（只画纪录路线，不画任何 AI/对手路线）
+let guideMesh = null;
+let guideMarkers = null;
+let guideTex = null;
+const GUIDE_BLUE = new THREE.Color(0x2f8fff); // 统一蓝色，不做速度变色
+
+function makeChevronTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, 128, 128);
+  g.strokeStyle = '#fff';
+  g.lineWidth = 20;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(26, 96);
+  g.lineTo(64, 30);
+  g.lineTo(102, 96);
+  g.stroke();
+  return new THREE.CanvasTexture(c);
+}
+
+function disposeGuideLine() {
+  if (guideMesh) {
+    scene.remove(guideMesh);
+    guideMesh.geometry.dispose();
+    guideMesh.material.dispose();
+    guideMesh = null;
+  }
+  if (guideTex) guideTex.dispose();
+  guideTex = null;
+  guideMarkers = null;
+}
+
+/** 把最佳整场轨迹铺成一串醒目的箭头，并记住每个点的纪录速度 */
+function buildGuideLine(rec, mode) {
+  disposeGuideLine();
+  const frames = rec && rec.frames;
+  if (!Array.isArray(frames) || frames.length < 6) return;
+  const marks = [];
+  let accD = 0;
+  let accT = 0;
+  let lastX = frames[0][1];
+  let lastZ = frames[0][2];
+  for (let i = 1; i < frames.length; i++) {
+    const f = frames[i];
+    const dx = f[1] - lastX;
+    const dz = f[2] - lastZ;
+    const d = Math.hypot(dx, dz);
+    accD += d;
+    accT += Math.max(0.001, f[0] - frames[i - 1][0]);
+    lastX = f[1];
+    lastZ = f[2];
+    if (accD < 7 && i < frames.length - 1) continue;
+    const speed = accT > 0.02 ? accD / accT : 0;
+    // 兜底：多圈记录在同一位置会重复落点，靠近已有箭头的位置直接跳过，保证只有一条线
+    let dup = false;
+    for (let j = marks.length - 1; j >= 0 && j >= marks.length - 80; j--) {
+      const q = marks[j];
+      if (Math.hypot(q.x - f[1], q.z - f[2]) < 3.5) { dup = true; break; }
+    }
+    if (!dup) marks.push({ x: f[1], z: f[2], y: (f[3] || 0) + 0.14, h: f[4] || 0, speed });
+    accD = 0;
+    accT = 0;
+  }
+  if (marks.length < 2) return;
+  guideMarkers = marks;
+  guideTex = makeChevronTexture();
+  const geo = new THREE.PlaneGeometry(3.4, 2.8);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: guideTex,
+    transparent: true,
+    alphaTest: 0.3,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    color: 0xffffff,
+  });
+  const mesh = new THREE.InstancedMesh(geo, mat, marks.length);
+  const mtx = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const pos = new THREE.Vector3();
+  const one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < marks.length; i++) {
+    const mk = marks[i];
+    pos.set(mk.x, mk.y, mk.z);
+    euler.set(0, mk.h + Math.PI, 0);
+    quat.setFromEuler(euler);
+    mtx.compose(pos, quat, one);
+    mesh.setMatrixAt(i, mtx);
+    mesh.setColorAt(i, GUIDE_BLUE);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  scene.add(mesh);
+  guideMesh = mesh;
+}
+
+function ghostEnabled() {
+  return save.settings.ghost !== false;
+}
+function ghostRecordingWanted() {
+  return ghostEnabled() && state.mode === 'free' && !state.twoPlayer;
+}
+
 function fitCamera() {
   if (!track) return;
   const b = track.bounds;
@@ -590,6 +710,20 @@ function buildTrack(def) {
   ai = new AIController(track, state.mode === 'campaign' ? 0.9 : diffPace);
   player.reset(track.startS - 14, -4.2);
   rival.reset(track.startS - 14, 4.2);
+
+  // 幽灵车：优先整场纪录（发车到冲线连续回放），没有则退回最佳单圈；漂移/抓地各一套
+  const ghostMode = player.driveMode;
+  ghostKey = ghostKeyForDef(track.def, ghostMode);
+  ghostRecord = getGhostRecord(ghostKey);
+  raceKey = raceKeyForDef(track.def, track.def.laps, ghostMode);
+  raceRecord = getRaceRecord(raceKey);
+  if (!ghostPlayer) {
+    ghostPlayer = new GhostPlayer(scene, () => makeGhostMesh(player.spec));
+  }
+  ghostPlayer.setRecord(raceRecord || ghostRecord);
+  ghostPlayer.setEnabled(ghostEnabled());
+  // 箭头只用单圈最快轨迹：整场纪录包含多圈，会叠出两条重叠路线
+  buildGuideLine(ghostRecord || raceRecord, ghostMode);
 
   dotsEl.innerHTML = track.gateFractions.map(() => '<i></i>').join('');
   hud2DotsEl.innerHTML = track.gateFractions.map(() => '<i></i>').join('');
@@ -813,6 +947,7 @@ const state = {
   lapStartTime: 0,
   lapStartTime2: 0,
   bestLap: null,
+  newRecord: false,
   shake: 0,
   wrongWay: 0,
   finalRank: 1,
@@ -1530,6 +1665,8 @@ function buildTrackList() {
   const makers = TRACK_DEFS.map((def, i) => () => {
     const hd = hardenDef(def, diff);
     const sum = trackSummary(hd);          // 一次生成同时拿到长度与缩略图
+    const bestRec = getGhostRecord(ghostKeyForDef(def, driveModeFor(CARS[state.carIndex])));
+    const raceRec = getRaceRecord(raceKeyForDef(def, laps, driveModeFor(CARS[state.carIndex])));
     const card = document.createElement('button');
     card.className = 'track-card';
     card.type = 'button';
@@ -1543,6 +1680,8 @@ function buildTrackList() {
           <span>${(sum.length / 1000).toFixed(2)} km</span>
           <span>${laps} 圈</span>
           <span class="t-width">宽 ${hd.width} m</span>
+          ${bestRec ? `<span>最佳圈 ${fmt(bestRec.lapTime)}</span>` : ''}
+          ${raceRec ? `<span>最佳场 ${fmt(raceRec.raceTime)}</span>` : ''}
         </div>
         <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
       </div>
@@ -1754,6 +1893,10 @@ function openSettings() {
   document.getElementById('set-volume-val').textContent = vol + '%';
   document.getElementById('set-gen').value = save.settings.genCount;
   document.getElementById('set-gen-val').textContent = save.settings.genCount;
+  const ghostEl = document.getElementById('set-ghost');
+  if (ghostEl) ghostEl.checked = ghostEnabled();
+  const lineEl = document.getElementById('set-line');
+  if (lineEl) lineEl.checked = save.settings.assistLine !== false;
   renderKeys();
 }
 
@@ -1986,7 +2129,12 @@ function resetRace() {
   state.gatesPassed = 0;
   state.lapStartTime = 0;
   state.lapStartTime2 = 0;
-  state.bestLap = null;
+  // 最快圈以该赛道已保存的幽灵纪录为基线；本局刷新时再覆盖
+  state.bestLap = ghostRecord ? ghostRecord.lapTime : null;
+  state.newRecord = false;
+  ghostRecorder.cancel();
+  raceRecorder.cancel();
+  if (ghostPlayer) ghostPlayer.hide();
   state.shake = 0;
   state.wrongWay = 0;
   state.finalRank = 1;
@@ -2077,7 +2225,7 @@ function endRace() {
     resRankEl.textContent = `第 ${state.finalRank} 名`;
     resSubEl.textContent = state.finalRank === 1 ? '冲线成功 · RACE WINNER' : '冲线成功 · RACE FINISHED';
     resStarsEl.textContent = '';
-    resNoteEl.textContent = `金币 +${gained}`;
+    resNoteEl.textContent = `金币 +${gained}${state.newRecord ? ' · 新纪录' : ''}`;
     resL1.textContent = '总用时';
     resL2.textContent = '最快圈';
     resTimeEl.textContent = fmt(player.finishTime);
@@ -2088,6 +2236,8 @@ function endRace() {
 }
 
 function finishPlayer() {
+  const raced = raceRecorder.finish(state.time, player, state.time);
+  trySaveRaceGhost(raced);
   player.finished = true;
   player.finishTime = state.time;
   if (!state.twoPlayer) endRace();
@@ -2122,10 +2272,14 @@ function checkProgress() {
       ? player.s >= track.finishS - 0.5
       : player.traveled >= (state.lapsDone + 1) * P;
     if (lapReached && inLane(player)) {
-      state.lapsDone += 1;
       const lapTime = state.time - state.lapStartTime;
+      const captured = ghostRecorder.finish(lapTime, player, state.time);
+      state.lapsDone += 1;
       state.lapStartTime = state.time;
       if (state.bestLap === null || lapTime < state.bestLap) state.bestLap = lapTime;
+
+      // 检查点全部通过的最佳圈才存为幽灵（调用时 gatesPassed 仍是本圈值）
+      trySaveGhost(lapTime, captured);
 
       // 圈速只放在顶部时间条下方，避免大字号提示挡住相机正中心
       showLapSplit(1, state.lapsDone, lapTime);
@@ -2139,6 +2293,7 @@ function checkProgress() {
       } else {
         state.gatesPassed = 0;
         track.resetGates();
+        if (ghostRecordingWanted()) ghostRecorder.begin(state.time, player);
       }
     }
   }
@@ -2169,6 +2324,79 @@ function checkProgress() {
   }
 }
 
+/**
+ * 保存最佳圈幽灵。仅自由练习、闭环内置赛道、单人、检查点齐全时生效；
+ * 多圈赛首圈起步多跑 14m，不作为纪录（1 圈赛除外）。
+ */
+function trySaveGhost(lapTime, captured) {
+  if (!captured || !ghostKey || !track || !track.closed) return;
+  if (state.mode !== 'free' || state.twoPlayer) return;
+  if (!ghostEnabled()) return;
+  const gateCount = track.gateFractions ? track.gateFractions.length : 0;
+  if (gateCount > 0 && state.gatesPassed < gateCount) return;
+  const firstLap = state.lapsDone === 1;
+  if (firstLap && track.def.laps !== 1) return;
+  if (ghostRecord && lapTime >= ghostRecord.lapTime) return;
+
+  const rec = {
+    lapTime: Math.round(lapTime * 100) / 100,
+    createdAt: Date.now(),
+    hz: captured.hz,
+    carId: (player && player.spec && player.spec.id) || '',
+    frames: captured.frames,
+  };
+  saveGhostRecord(ghostKey, rec);
+  ghostRecord = rec;
+  state.bestLap = rec.lapTime;
+  state.newRecord = true;
+  if (ghostPlayer) {
+    ghostPlayer.setRecord(rec);
+    ghostPlayer.setEnabled(true);
+  }
+  buildGuideLine(rec, player.driveMode); // 辅助箭头用单圈最快，避免整场多圈叠出两条线
+  toast('新纪录！幽灵车已更新', 1800);
+}
+
+/** 保存整场最佳纪录（自由练习、单人、闭环内置赛道） */
+function trySaveRaceGhost(raced) {
+  if (!raced || !raceKey || !track || !track.closed) return;
+  if (state.mode !== 'free' || state.twoPlayer) return;
+  if (!ghostEnabled()) return;
+  // GhostRecorder.finish 返回的用时字段名是 lapTime，这里就是整场用时
+  const raceTime = raced.lapTime;
+  if (!Number.isFinite(raceTime)) return;
+  if (raceRecord && raceTime >= raceRecord.raceTime) return;
+  const rec = {
+    raceTime: Math.round(raceTime * 100) / 100,
+    laps: track.def.laps,
+    createdAt: Date.now(),
+    hz: raced.hz,
+    carId: (player && player.spec && player.spec.id) || '',
+    frames: raced.frames,
+  };
+  saveRaceRecord(raceKey, rec);
+  raceRecord = rec;
+  buildGuideLine(ghostRecord || rec, player.driveMode);
+  toast('新纪录！整场幽灵已更新', 1800);
+}
+
+
+/** 每帧推进幽灵回放：优先整场纪录（t 为起跑后绝对秒数），否则退回单圈纪录 */
+function updateGhost() {
+  if (!ghostPlayer) return;
+  const on = ghostEnabled()
+    && state.mode === 'free'
+    && !state.twoPlayer
+    && state.phase === 'racing'
+    && !player.finished;
+  const useRace = !!raceRecord;
+  const t = useRace ? state.time : state.time - state.lapStartTime;
+  ghostPlayer.setEnabled(on);
+  ghostPlayer.update(t, on && (useRace || !!ghostRecord));
+  const showGuide = on && save.settings.assistLine !== false;
+  if (guideMesh) guideMesh.visible = showGuide;
+}
+
 // ---------------- 主循环 ----------------
 const clock = new THREE.Clock();
 
@@ -2197,6 +2425,11 @@ function stepPhysics(dt, in1, in2) {
       state.time2 = 0;
       state.lapStartTime = 0;
       state.lapStartTime2 = 0;
+      // 起跑即开始录制首圈（多圈赛首圈不作为纪录，但缓冲由本圈开始）
+      if (ghostRecordingWanted()) {
+        ghostRecorder.begin(state.time, player);
+        raceRecorder.begin(0, player); // 整场录制：t 从起跑 0 秒算起
+      }
       showMsg('GO!', 900);
       audio.beep(880, 0.25);
       // 完美起步：绿灯时按住油门 → 奖励氮气（键盘与触控同源）
@@ -2284,6 +2517,13 @@ function update(realDt) {
     if (state.phase !== 'racing' && state.phase !== 'countdown') break;
   }
   if (steps >= MAX_SUBSTEPS) physAcc = 0;
+
+  // 幽灵：采样本帧位置（20Hz 节流在录制器内部），再按当前圈时间推进回放
+  if (state.phase === 'racing' && !player.finished) {
+    ghostRecorder.sample(state.time, player);
+    raceRecorder.sample(state.time, player);
+  }
+  updateGhost();
 
   effects.update(realDt, player);
   if (state.twoPlayer) effects2.update(realDt, rival);
@@ -2570,6 +2810,16 @@ document.getElementById('set-gen').addEventListener('input', (e) => {
   document.getElementById('set-gen-val').textContent = e.target.value;
   persist();
 });
+document.getElementById('set-ghost').addEventListener('change', (e) => {
+  save.settings.ghost = e.target.checked;
+  persist();
+  if (ghostPlayer) ghostPlayer.setEnabled(save.settings.ghost);
+});
+document.getElementById('set-line').addEventListener('change', (e) => {
+  save.settings.assistLine = e.target.checked;
+  persist();
+  if (guideMesh) guideMesh.visible = e.target.checked;
+});
 
 // 商店
 document.getElementById('shop-tab-items').addEventListener('click', () => { shopTab = 'items'; renderShop(); });
@@ -2754,5 +3004,10 @@ if (new URLSearchParams(location.search).has('debug')) {
     get scenery() { return track ? track.scenery : null; },
     themeOf: (def) => resolveTheme(def),
     setView: (v) => { state.view = v === '2d' ? '2d' : '3d'; if (track) track.setViewMode(state.view); },
+    // ---- 幽灵车：自动化测试读取录制/回放状态 ----
+    get ghostRecord() { return ghostRecord; },
+    get ghostPlayer() { return ghostPlayer; },
+    ghostKey: () => ghostKey,
+    updateGhost: () => updateGhost(),
   };
 }
