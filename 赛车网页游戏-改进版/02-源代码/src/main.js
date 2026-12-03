@@ -211,48 +211,153 @@ window.addEventListener('keydown', () => audio.ensure(), { once: true });
 
 // ---------------- 触控输入 ----------------
 // 触控按键写入独立的集合，和键盘集合取并集后交给同一套物理与漂移规则。
-// 每个按钮单独 setPointerCapture，才能同时按住"油门 + 转向 + 手刹"等多指组合。
+// 修复（多指，第二版）：移动端改用 touch events，按 touch.identifier 逐指跟踪。
+// 原因：部分移动浏览器（尤其微信 / 安卓 WebView）对 Pointer Events 的
+// pointerdown + preventDefault / setPointerCapture 支持有差异，多指时会出现
+// “按住氮气时方向键按下没反应”的问题。touchstart/touchend + identifier 是
+// 移动端多指最可靠的标准，changedTouches 只包含发生变化的手指，互不干扰。
+// 桌面鼠标仍用 pointer events 回退（pointerType==='touch' 直接忽略，避免重复）。
 const touchKeys = new Set();
+const touchTouchMap = new Map();   // touch.identifier -> action
+const touchPointerMap = new Map(); // pointerId -> action（桌面回退）
 const touchControlsEl = document.getElementById('touch-controls');
 const touchBtns = Array.from(document.querySelectorAll('#touch-controls [data-touch]'));
 const touchNitroBtn = document.querySelector('#touch-controls [data-touch="nitro"]');
+const TOUCH_TOL = 14; // 命中容差（px）：按到按钮边缘或缝隙里也能吸附到最近的键
 
-function clearTouchInput() {
+// 由映射重建输入集合与按钮高亮：一指松开只清它自己，绝不误删其它手指
+function rebuildTouchState() {
   touchKeys.clear();
-  touchBtns.forEach((btn) => btn.classList.remove('pressed'));
+  const active = new Set();
+  touchTouchMap.forEach((action) => { if (action !== 'reset') touchKeys.add(action); active.add(action); });
+  touchPointerMap.forEach((action) => { if (action !== 'reset') touchKeys.add(action); active.add(action); });
+  touchBtns.forEach((btn) => btn.classList.toggle('pressed', active.has(btn.dataset.touch)));
 }
 
+function clearTouchInput() {
+  touchTouchMap.clear();
+  touchPointerMap.clear();
+  rebuildTouchState();
+}
+
+function touchReset() {
+  if (state.phase === 'racing' && player) {
+    player.resetToTrack();
+    toast('已重置到赛道', 1200);
+  }
+}
+
+// 坐标命中：在容差范围内取"中心最近"的按钮。
+// 修两个老问题：① 按在按钮之间的缝隙里完全没反应；② 隐藏中的按钮 rect 是 0×0，
+// 不跳过的话 (0,0) 附近会被误吸附。
+function nearestTouchBtn(x, y, tol) {
+  let best = null;
+  let bestD = Infinity;
+  for (const btn of touchBtns) {
+    const r = btn.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (x < r.left - tol || x > r.right + tol || y < r.top - tol || y > r.bottom + tol) continue;
+    const d = Math.hypot(x - (r.left + r.right) / 2, y - (r.top + r.bottom) / 2);
+    if (d < bestD) { bestD = d; best = btn; }
+  }
+  return best;
+}
+
+// 登记一根手指：已经登记过的直接跳过。
+// 一旦某根手指锁定了某个键，在它抬起之前绝不再改判——手指滑出边界、按钮按下缩放，
+// 都不会让「左转」突然变成「右转」。
+function trackTouch(t) {
+  if (touchTouchMap.has(t.identifier)) return false;
+  const btn = nearestTouchBtn(t.clientX, t.clientY, TOUCH_TOL);
+  if (!btn) return false;
+  if (btn.dataset.touch === 'reset') { touchReset(); return true; }
+  touchTouchMap.set(t.identifier, btn.dataset.touch);
+  return true;
+}
+
+// e.touches 只用来「删除已经离开屏幕的手指」，绝不用来重新判定还按着的手指。
+// 内核偶尔漏报触点数：若报上来的数量比已知的还少，说明这一帧数据不完整，直接跳过，
+// 否则会把还按着的手指当成已抬起删掉——这正是「按着按着突然断一下」的来源。
+function pruneTouches(list) {
+  if (!list || list.length < touchTouchMap.size) return;
+  const alive = new Set();
+  for (const t of list) alive.add(t.identifier);
+  for (const id of Array.from(touchTouchMap.keys())) if (!alive.has(id)) touchTouchMap.delete(id);
+}
+
+// touchstart 挂在 window 的捕获阶段：不看 target、不依赖事件冒泡。
+// 安卓 / 微信内核会把多指的 target 错锁到「第一根手指按下的按钮」，甚至漏发后续手指的
+// touchstart；捕获阶段 + 坐标命中可以绕开这两个坑。
+function onTouchStart(e) {
+  // 自愈：内核偶尔漏发 touchend，会让某个键一直「粘住」。
+  // 只有在本次触点列表比已知手指更多（说明数据完整）时才清理，避免误删还按着的指。
+  if (e.touches && e.touches.length > touchTouchMap.size) {
+    const alive = new Set();
+    for (const t of e.touches) alive.add(t.identifier);
+    for (const id of Array.from(touchTouchMap.keys())) if (!alive.has(id)) touchTouchMap.delete(id);
+  }
+  let hit = false;
+  for (const t of e.changedTouches) if (trackTouch(t)) hit = true;
+  if (!hit) return;   // 没碰虚拟按键：完全不拦截，保证页面其它按钮的 click 正常
+  e.preventDefault();
+  audio.ensure();
+  rebuildTouchState();
+}
+
+// 只处理"我们登记的虚拟按键手指"：window 上若无条件 preventDefault，
+// 会连带取消页面其它按钮的 click，导致车库选车、暂停等所有点击失效。
+function touchesRelevant(list) {
+  if (!list) return false;
+  for (const t of list) if (touchTouchMap.has(t.identifier)) return true;
+  return false;
+}
+
+function onTouchEnd(e) {
+  let had = false;
+  for (const t of e.changedTouches) if (touchTouchMap.delete(t.identifier)) had = true;
+  pruneTouches(e.touches);
+  if (had) e.preventDefault();
+  rebuildTouchState();
+}
+
+// touchmove 只补登记"从空白处滑进按钮"的手指，对已锁定的手指不做任何改判
+function onTouchMove(e) {
+  let hit = false;
+  for (const t of e.changedTouches) {
+    if (!touchTouchMap.has(t.identifier) && trackTouch(t)) hit = true;
+  }
+  if (hit) rebuildTouchState();
+  if (hit || touchesRelevant(e.touches)) e.preventDefault();
+}
+
+// touchstart 用捕获阶段挂在 window 上：容器本身 pointer-events:none，
+// 多指时事件不一定能冒泡到容器；捕获阶段能拿到全部触点，坐标命中也不依赖 target。
+// 抬起 / 取消 / 移动挂冒泡即可，手指滑出按钮范围也能完整跟踪，不会「粘住」。
+window.addEventListener('touchstart', onTouchStart, { passive: false, capture: true });
+window.addEventListener('touchend', onTouchEnd, { passive: false });
+window.addEventListener('touchcancel', onTouchEnd, { passive: false });
+window.addEventListener('touchmove', onTouchMove, { passive: false });
+
+// 桌面鼠标 / 非 touch 的 pointer 回退：触屏产生的 pointer 直接忽略，避免与 touch 重复
 touchBtns.forEach((btn) => {
-  const action = btn.dataset.touch;
-  const press = (e) => {
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') return;
     e.preventDefault();
-    btn.classList.add('pressed');
-    if (action === 'reset') {
-      // 重置是一次性动作，不进输入集合：与键盘 K 同源，直接拉回赛道
-      if (state.phase === 'racing' && player) {
-        player.resetToTrack();
-        toast('已重置到赛道', 1200);
-      }
-      audio.ensure();
-      return;
-    }
-    touchKeys.add(action);
-    if (e.pointerId !== undefined && btn.setPointerCapture) {
-      try { btn.setPointerCapture(e.pointerId); } catch (err) { /* 指针已结束 */ }
-    }
     audio.ensure();
-  };
-  const release = (e) => {
-    if (e && e.cancelable) e.preventDefault();
-    touchKeys.delete(action);
-    btn.classList.remove('pressed');
-  };
-  btn.addEventListener('pointerdown', press);
-  btn.addEventListener('pointerup', release);
-  btn.addEventListener('pointercancel', release);
-  btn.addEventListener('lostpointercapture', release);
-  // 长按按钮会弹出系统菜单，干扰驾驶
+    const action = btn.dataset.touch;
+    touchPointerMap.set(e.pointerId, action);
+    if (action === 'reset') touchReset();
+    rebuildTouchState();
+  });
   btn.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+['pointerup', 'pointercancel'].forEach((type) => {
+  window.addEventListener(type, (e) => {
+    if (e.pointerType === 'touch') return;
+    if (!touchPointerMap.has(e.pointerId)) return;
+    touchPointerMap.delete(e.pointerId);
+    rebuildTouchState();
+  });
 });
 
 // 兜底：触控区内的长按选中/文字识别/拖拽一律阻止（部分安卓浏览器不走 pointerdown）
@@ -268,6 +373,8 @@ function syncTouchControls() {
   if (on === touchShown) return;
   touchShown = on;
   touchControlsEl.classList.toggle('show', on);
+  const pauseBtn = document.getElementById('touch-pause');
+  if (pauseBtn) pauseBtn.classList.toggle('show', on);
   if (!on) clearTouchInput();
 }
 
@@ -664,14 +771,19 @@ window.addEventListener('blur', () => {
 });
 renderer.domElement.addEventListener('pointerdown', () => window.focus());
 
-function inputFrom(set, touch) {
+function inputFrom(set, touch, fuel) {
   const has = (action) => set.has(action) || (!!touch && touch.has(action));
+  // 触屏上按住氮气 / 电量键，等效于「同时按住油门 + 氮气」：
+  // 氮气只是推力加成，单独喷氮而不给油时发动机不输出，净效果反而掉速。
+  // 电量见底（fuel <= 0）时不再代偿油门：空电量按着也不该凭空加速。
+  const nitroHeld = has('nitro');
+  const nitroDrive = !!touch && nitroHeld && fuel > 0;
   return {
-    throttle: has('up') ? 1 : 0,
+    throttle: (has('up') || nitroDrive) ? 1 : 0,
     brake: has('down') || has('brake') ? 1 : 0,
     steer: (has('right') ? 1 : 0) - (has('left') ? 1 : 0),
     handbrake: has('hand'),
-    nitro: has('nitro'),
+    nitro: nitroHeld,
   };
 }
 
@@ -726,6 +838,7 @@ function togglePause() {
     state.pauseAt = performance.now();
     keys1.clear();
     keys2.clear();
+    clearTouchInput();  // 触屏按住时点暂停，避免恢复后按键粘住
     document.getElementById('pause-settings').style.display = state.twoPlayer ? 'none' : '';
     pauseIndex = 0;
     renderPauseSelection();
@@ -1403,41 +1516,17 @@ function buildTrackList() {
   const diff = trackOption('opt-diff', 2);
   const laps = trackOption('opt-laps', 2) || 2;
 
-  // 入口卡先建好（只建一次，重复调用返回同一节点是安全的）
-  const entryCards = [];
-  {
-    const custom = document.createElement('button');
-    custom.className = 'track-card';
-    custom.type = 'button';
-    custom.innerHTML = `
-      <div class="thumb special">绘制赛道</div>
-      <div class="tinfo">
-        <div class="tname">自定义赛道</div>
-        <div class="tsub">鼠标自由绘制，仅节点数量有要求</div>
-        <div class="tmeta"><span>自由绘制</span></div>
-      </div>
-    `;
-    custom.addEventListener('click', () => openEditor());
-    entryCards.push(custom);
-
-    const gen = document.createElement('button');
-    gen.className = 'track-card';
-    gen.type = 'button';
-    gen.innerHTML = `
-      <div class="thumb special">AI × 30</div>
-      <div class="tinfo">
-        <div class="tname">AI 生成赛道</div>
-        <div class="tsub">以 F1 赛道为模板随机生成 30 条</div>
-        <div class="tmeta"><span>每次不同</span></div>
-      </div>
-    `;
-    gen.addEventListener('click', () => openGenerated());
-    entryCards.push(gen);
+  // 绘画 / AI 生成入口已改为面板上方的两个并排大按钮（#entry-draw / #entry-ai），
+  // 不再混进赛道列表。这里只绑定一次，避免 buildTrackList 重复调用时重复绑定。
+  if (!trackListEl.dataset.entryBound) {
+    trackListEl.dataset.entryBound = '1';
+    const drawBtn = document.getElementById('entry-draw');
+    const aiBtn = document.getElementById('entry-ai');
+    if (drawBtn) drawBtn.addEventListener('click', () => openEditor());
+    if (aiBtn) aiBtn.addEventListener('click', () => openGenerated());
   }
 
-  // 赛道卡与入口卡放进同一条序列，保证顺序稳定：
-  // 原来入口卡是同步 append 的，而赛道卡分帧补渲染，结果入口卡插在第 4、5 位，
-  // 把 9 条赛道从中间截断（3 条 → 2 个入口 → 剩 6 条）。改为统一序列后顺序恒为"赛道在前"。
+  // 赛道卡序列：9 条赛道保持 3×3 网格，入口按钮已独立到列表上方
   const makers = TRACK_DEFS.map((def, i) => () => {
     const hd = hardenDef(def, diff);
     const sum = trackSummary(hd);          // 一次生成同时拿到长度与缩略图
@@ -1461,7 +1550,7 @@ function buildTrackList() {
     `;
     card.addEventListener('click', () => chooseTrack(def));
     return card;
-  }).concat(entryCards.map((el) => () => el));
+  });
 
   // 分帧渲染：前 3 张同步以保证首屏不空，其余按空闲时间分批补齐
   const mount = (i) => { if (i < makers.length) trackListEl.appendChild(makers[i]()); };
@@ -2183,7 +2272,7 @@ function update(realDt) {
   }
 
   // 输入每帧采样一次，子步内复用
-  const in1 = inputFrom(keys1, touchKeys);
+  const in1 = inputFrom(keys1, touchKeys, player ? player.nitro : 0);
   const in2 = state.twoPlayer ? inputFrom(keys2) : null;
 
   physAcc += realDt;
@@ -2498,6 +2587,75 @@ document.getElementById('camp-back').addEventListener('click', () => {
 
 // 暂停菜单
 document.getElementById('pause-resume').addEventListener('click', () => { if (paused) togglePause(); });
+
+// 屏幕暂停键：与键盘空格键等效，走同一个 togglePause。
+// 移动端 click 有约 300ms 延迟且可能被 touchstart 的 preventDefault 吞掉，
+// 因此同时监听 touchstart（阻止默认后立刻触发）与 click（桌面鼠标）。
+(function bindTouchPause() {
+  const b = document.getElementById('touch-pause');
+  if (!b) return;
+  let firedAt = 0;
+  const doPause = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    const now = performance.now();
+    if (now - firedAt < 350) return;  // touchstart 与 click 去重
+    firedAt = now;
+    audio.ensure();
+    togglePause();
+  };
+  b.addEventListener('touchstart', doPause, { passive: false });
+  b.addEventListener('click', doPause);
+})();
+
+// 全屏键：请求浏览器全屏，隐藏地址栏让画面占满屏幕。
+// 兼容标准 API 与 webkit 前缀（iOS Safari / 部分安卓内核）。
+// 只在按钮自身监听 touchstart/click，不碰 window，绝不影响页面其它点击。
+(function bindFullscreen() {
+  const b = document.getElementById('fullscreen-btn');
+  if (!b) return;
+  const ENTER = '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>';
+  const EXIT = '<path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/>';
+  const svg = b.querySelector('svg');
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const setIcon = () => {
+    if (svg) svg.innerHTML = isFull() ? EXIT : ENTER;
+    b.setAttribute('aria-label', isFull() ? '退出全屏' : '全屏');
+    b.title = isFull() ? '退出全屏' : '全屏显示';
+  };
+  document.addEventListener('fullscreenchange', setIcon);
+  document.addEventListener('webkitfullscreenchange', setIcon);
+  let firedAt = 0;
+  const toggle = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    const now = performance.now();
+    if (now - firedAt < 350) return;  // touchstart 与 click 去重
+    firedAt = now;
+    audio.ensure();
+    try {
+      if (isFull()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) exit.call(document);
+      } else {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req) {
+          const p = req.call(el);
+          if (p && typeof p.catch === 'function') {
+            p.catch(() => toast('浏览器拒绝了全屏，请改用系统浏览器打开', 2400));
+          }
+        } else {
+          toast('当前浏览器不支持全屏，请改用系统浏览器打开', 2400);
+        }
+      }
+    } catch (err) {
+      toast('全屏切换失败，请改用系统浏览器打开', 2400);
+    }
+    setTimeout(setIcon, 120);
+  };
+  b.addEventListener('touchstart', toggle, { passive: false });
+  b.addEventListener('click', toggle);
+  setIcon();
+})();
 document.getElementById('pause-restart').addEventListener('click', () => {
   paused = false;
   pauseEl.classList.add('hidden');

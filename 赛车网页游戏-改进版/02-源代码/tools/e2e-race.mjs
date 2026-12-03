@@ -169,6 +169,9 @@ try {
   for (let i = 0; i < 16; i++) {
     await sleep(500);
     genOpened = await evalJs(`(() => {
+      // 入口已移到赛道列表右侧的独立按钮（#entry-ai），旧版是列表内的卡片
+      const entry = document.getElementById('entry-ai');
+      if (entry) { entry.click(); return true; }
       const card = Array.from(document.querySelectorAll('#track-list > *'))
         .find((el) => /AI 生成赛道/.test(el.textContent));
       if (!card) return 'no-card';
