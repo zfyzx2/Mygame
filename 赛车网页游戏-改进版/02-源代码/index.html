@@ -1161,6 +1161,66 @@
 
   /* 双人模式才显示 P2 奖励条 */
   #ui:not(.two) #drift-reward2 { display: none; }
+/* ---------- HUD 布局编辑 ---------- */
+.hud-editing [data-hud-drag] {
+  outline: 2px dashed rgba(90, 180, 255, .95);
+  outline-offset: 5px;
+  cursor: move;
+  touch-action: none;
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+  z-index: 80;
+  position: relative;
+}
+.hud-edit-bar {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(8, 16, 26, .94);
+  border: 1px solid rgba(90, 180, 255, .45);
+  color: #dff1ff;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+}
+.hud-edit-bar.hidden { display: none; }
+.hud-edit-bar span { margin-right: 6px; white-space: nowrap; }
+.hud-edit-bar b { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.hud-edit-bar button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 190, 255, .5);
+  background: rgba(30, 60, 90, .9);
+  color: #eaf6ff;
+  font: inherit;
+  cursor: pointer;
+}
+.hud-edit-bar button:active { background: rgba(50, 100, 150, .95); }
+
+/* 触屏：隐藏只有 PC 才需要的键位设置与键盘提示 */
+.touch-ui #settings .keys-grid,
+.touch-ui #settings .set-sub,
+.touch-ui #settings #settings-reset,
+.touch-ui .pause-tip { display: none !important; }
+
+/* HUD 编辑时的游玩模拟背景 */
+.hud-preview {
+  position: fixed; inset: 0; display: none; z-index: 30;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .20) 0 26px, transparent 26px 72px) center / 6px 100% no-repeat,
+    radial-gradient(ellipse at 50% 46%, #3a444b 0%, #262d33 45%, #15191d 100%);
+}
+body.hud-preview-on .hud-preview { display: block; }
+body.hud-preview-on .select,
+body.hud-preview-on .pause { display: none !important; }
+body.hud-preview-on #ui { z-index: 40; }
 </style>
 </head>
 <body>
@@ -1398,6 +1458,7 @@
         <div class="keys-grid" id="keys-grid"></div>
         <div class="panel-actions">
           <button class="ghost" id="settings-reset">恢复默认键位</button>
+          <button class="ghost" id="settings-hud">HUD 布局编辑</button>
           <button id="settings-close">完成</button>
         </div>
       </div>
@@ -1571,6 +1632,17 @@
   }
 }
 </script>
-<script type="module" src="./src/main.js?v=32"></script>
+<div class="hud-preview" id="hud-preview"></div>
+<div class="hud-edit-bar hidden" id="hud-edit-bar">
+  <span>拖动 HUD 组件调整位置，点选后用 ± 调整大小</span>
+  <button id="hud-edit-small">−</button>
+  <b id="hud-edit-scale">100%</b>
+  <button id="hud-edit-big">+</button>
+  <button id="hud-edit-save">保存</button>
+  <button id="hud-edit-reset">重置</button>
+  <button id="hud-edit-exit">完成</button>
+</div>
+
+<script type="module" src="./src/main.js?v=33"></script>
 </body>
 </html>
