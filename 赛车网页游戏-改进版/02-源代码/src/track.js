@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=31';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=32';
 
 /**
  * 赛道定义：控制点构成闭合样条，运行时生成路面 / 路肩 / 围墙 / 检查点。
@@ -192,6 +192,71 @@ export const TRACK_DEFS = [
     ],
   },
 ];
+
+// ---------- 常驻追加赛道（15 条）----------
+// 确定性程序化生成：同一份种子每次得到同样的布局，和手写赛道一样常驻可选。
+// 用极坐标谐波生成闭合环线，r 始终为正，天然不会自交。
+function permRandom(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const PERM_TRACKS = [
+  ['东京湾 · 临海环线', '港口长直道，末段连续发夹', 'harbor', 2, 24, 2, 7200, 0.86],
+  ['阿尔卑斯 · 雪脊环道', '高地起伏，快速左右组合弯', 'alpine', 3, 20, 2, 5200, 0.95],
+  ['撒哈拉 · 沙海长环', '超长直道与高速弯，尾速决胜', 'desert', 2, 28, 2, 9500, 1.15],
+  ['鹿特丹 · 码头回廊', '直角弯密集，刹车点考验', 'harbor', 3, 19, 2, 3800, 0.80],
+  ['科罗拉多 · 峡谷回旋', '连续中速弯，节奏感强', 'canyon', 3, 21, 2, 4600, 0.90],
+  ['银石 · 体育场外环', '高速流畅，适合抓地跑法', 'stadium', 2, 26, 2, 8000, 1.00],
+  ['富士 · 山脊之巅', '起伏落差大，视野受限', 'ridge', 4, 18, 2, 3400, 0.75],
+  ['中央公园 · 林荫环线', '平缓弯道，新手友好', 'park', 1, 28, 2, 10000, 1.05],
+  ['摩纳哥 · 老城窄巷', '极窄赛道，撞墙即失误', 'harbor', 4, 16, 3, 3000, 0.70],
+  ['蒙扎 · 极速圣殿', '三条长直道，尾速决胜', 'stadium', 2, 26, 2, 11000, 1.20],
+  ['新加坡 · 夜间街道', '连续 90 度弯，容错极低', 'canyon', 4, 18, 2, 3600, 0.82],
+  ['斯帕 · 森林大环', '大起伏与长弯，抓地力关键', 'alpine', 4, 20, 3, 4200, 1.10],
+  ['迪拜 · 沙漠新城', '宽直道与快速 S 弯', 'desert', 2, 27, 2, 8800, 1.18],
+  ['因特拉肯 · 湖畔环道', '中速流畅，适合漂移', 'park', 3, 22, 2, 6000, 0.92],
+  ['富士见 · 高山发夹', '低速发夹连发，油门控制', 'ridge', 4, 18, 2, 3200, 0.86],
+];
+
+for (let i = 0; i < PERM_TRACKS.length; i++) {
+  const [name, subtitle, theme, difficulty, baseWidth, laps, smooth, aspect] = PERM_TRACKS[i];
+  const rand = permRandom(9001 + i * 733);
+  const n = 14 + (i % 5) * 2;
+  const baseR = 190 + rand() * 100;
+  const h3 = 0.10 + rand() * 0.14;
+  const h5 = 0.05 + rand() * 0.09;
+  const h2 = 0.06 + rand() * 0.10;
+  const p1 = rand() * Math.PI * 2;
+  const p2 = rand() * Math.PI * 2;
+  const p3 = rand() * Math.PI * 2;
+  const points = [];
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    const r = baseR * (1 + h3 * Math.sin(3 * a + p1) + h5 * Math.sin(5 * a + p2) + h2 * Math.sin(2 * a + p3));
+    points.push([Math.round(Math.cos(a) * r * aspect), Math.round(Math.sin(a) * r)]);
+  }
+  TRACK_DEFS.push({
+    id: 'perm-' + (i + 1),
+    name,
+    subtitle,
+    difficulty,
+    baseWidth,
+    width: baseWidth,
+    laps,
+    scale: 0.8,
+    smooth,
+    theme,
+    gateFractions: [0.25, 0.5, 0.75],
+    points,
+  });
+}
 
 function makeCurve(points, closed = true) {
   return new THREE.CatmullRomCurve3(

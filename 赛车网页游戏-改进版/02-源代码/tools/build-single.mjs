@@ -21,7 +21,7 @@ const OUT = process.argv[2] || path.join(ROOT, 'dist', '赛车-单机版.html');
 // 依赖拓扑顺序：被依赖者在前
 const ORDER = [
   'scenery.js', 'track.js', 'car.js', 'ai.js', 'cars-extra.js', 'cars.js',
-  'skid.js', 'editor.js', 'generated.js', 'shop.js', 'audio.js', 'main.js',
+  'skid.js', 'editor.js', 'generated.js', 'shop.js', 'audio.js', 'ghost.js', 'main.js',
 ];
 
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/^\uFEFF+/, ''); // 源码带多重 BOM，必须先剥
