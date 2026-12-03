@@ -4,9 +4,10 @@
 包含 38 台可收集车辆、10 条主题赛道、AI 随机生成赛道、手绘赛道编辑器、本地双人分屏与生涯闯关。
 
 - 在线试玩（桌面键鼠）：https://zfyzx2.github.io/Mygame/
-- 在线试玩（手机触屏）：https://zfyzx2.github.io/Mygame/?touch
+- 在线试玩（电脑 / 手机通用）：https://zfyzx2.github.io/Mygame/
 
-> 触屏界面由 URL 参数 `?touch` 开启，手机浏览器必须带该参数。
+> 手机、平板会按 `(hover: none) and (pointer: coarse)` 自动进入触屏模式，无需加参数；
+> 桌面想预览虚拟按键时，可在网址后加 `?touch` 强制开启。
 
 ## 一、依赖环境
 
