@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=32';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=32';
-import { AIController } from './ai.js?v=32';
-import { CARS, radarSvg } from './cars.js?v=32';
-import { DriftEffects } from './skid.js?v=32';
-import { resolveTheme } from './scenery.js?v=32';
-import { TrackEditor } from './editor.js?v=32';
-import { generateTracks } from './generated.js?v=32';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=32';
-import { AudioEngine } from './audio.js?v=32';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=32';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=33';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=33';
+import { AIController } from './ai.js?v=33';
+import { CARS, radarSvg } from './cars.js?v=33';
+import { DriftEffects } from './skid.js?v=33';
+import { resolveTheme } from './scenery.js?v=33';
+import { TrackEditor } from './editor.js?v=33';
+import { generateTracks } from './generated.js?v=33';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=33';
+import { AudioEngine } from './audio.js?v=33';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=33';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -2820,6 +2820,155 @@ document.getElementById('set-line').addEventListener('change', (e) => {
   persist();
   if (guideMesh) guideMesh.visible = e.target.checked;
 });
+
+// ---------------- HUD 布局编辑 ----------------
+// 精简版：暂停 → 设置 → HUD 布局编辑，直接拖动组件，位置按视口百分比保存。
+const HUD_EDIT_TARGETS = [
+  '#hud1 .brand', '#hud1 .stats', '#hud1 .speedo', '#hud1 .nitro', '#hud1 .drift-dial', '#minimap-1',
+  '#hud2 .brand', '#hud2 .stats', '#hud2 .speedo', '#hud2 .nitro', '#hud2 .drift-dial', '#minimap-2',
+];
+let hudEditOn = false;
+let hudDrag = null;
+
+function hudLayoutData() {
+  return store.get('hudLayout', {}) || {};
+}
+
+function applyHudLayout() {
+  const lay = hudLayoutData();
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const e = hudEntry(i);
+    el.style.transform = hudTransform(e[0], e[1], e[2]);
+  });
+}
+
+/** 单条布局：[水平 vw, 垂直 vh, 缩放]；老数据只有前两项时缩放默认 1 */
+function hudEntry(i) {
+  const p = hudLayoutData()[i];
+  if (!Array.isArray(p)) return [0, 0, 1];
+  return [p[0] || 0, p[1] || 0, Number.isFinite(p[2]) ? p[2] : 1];
+}
+
+function hudTransform(x, y, s) {
+  return `translate(${x}vw, ${y}vh) scale(${s})`;
+}
+
+let hudSelected = -1;
+
+function hudScaleLabel() {
+  const el = document.getElementById('hud-edit-scale');
+  if (!el) return;
+  el.textContent = hudSelected >= 0 ? Math.round(hudEntry(hudSelected)[2] * 100) + '%' : '—';
+}
+
+function adjustHudScale(delta) {
+  if (hudSelected < 0) {
+    toast('先点选一个 HUD 组件', 1200);
+    return;
+  }
+  const e = hudEntry(hudSelected);
+  const s = Math.max(0.5, Math.min(2, Math.round((e[2] + delta) * 10) / 10));
+  const lay = hudLayoutData();
+  lay[hudSelected] = [e[0], e[1], s];
+  store.set('hudLayout', lay);
+  const el = document.querySelector(HUD_EDIT_TARGETS[hudSelected]);
+  if (el) el.style.transform = hudTransform(e[0], e[1], s);
+  hudScaleLabel();
+}
+
+function onHudDragStart(e) {
+  if (!hudEditOn) return;
+  const el = e.currentTarget;
+  const i = Number(el.dataset.hudDrag);
+  hudSelected = i;
+  hudScaleLabel();
+  hudDrag = { el, i, base: hudEntry(i), sx: e.clientX, sy: e.clientY, x: 0, y: 0 };
+  el.setPointerCapture?.(e.pointerId);
+  el.addEventListener('pointermove', onHudDragMove);
+  el.addEventListener('pointerup', onHudDragEnd);
+  el.addEventListener('pointercancel', onHudDragEnd);
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function onHudDragMove(e) {
+  if (!hudDrag) return;
+  const dx = (e.clientX - hudDrag.sx) / window.innerWidth * 100;
+  const dy = (e.clientY - hudDrag.sy) / window.innerHeight * 100;
+  hudDrag.x = hudDrag.base[0] + dx;
+  hudDrag.y = hudDrag.base[1] + dy;
+  hudDrag.el.style.transform = hudTransform(hudDrag.x, hudDrag.y, hudDrag.base[2]);
+}
+
+function onHudDragEnd() {
+  if (!hudDrag) return;
+  const { el, i, x, y, base } = hudDrag;
+  const lay = hudLayoutData();
+  lay[i] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
+  store.set('hudLayout', lay);
+  el.removeEventListener('pointermove', onHudDragMove);
+  el.removeEventListener('pointerup', onHudDragEnd);
+  el.removeEventListener('pointercancel', onHudDragEnd);
+  hudDrag = null;
+}
+
+function startHudEdit() {
+  if (hudEditOn) return;
+  hudEditOn = true;
+  // 暂停遮罩会挡住 HUD，编辑期间先收起，退出再恢复
+  const pauseEl = document.getElementById('pause');
+  if (pauseEl && !pauseEl.classList.contains('hidden')) {
+    pauseEl.dataset.hudReopen = '1';
+    pauseEl.classList.add('hidden');
+  }
+  document.body.classList.add('hud-editing', 'hud-preview-on');
+  document.getElementById('hud-edit-bar').classList.remove('hidden');
+  hudSelected = -1;
+  hudScaleLabel();
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.dataset.hudDrag = String(i);
+    el.addEventListener('pointerdown', onHudDragStart);
+  });
+}
+
+function stopHudEdit() {
+  if (!hudEditOn) return;
+  hudEditOn = false;
+  hudDrag = null;
+  document.body.classList.remove('hud-editing', 'hud-preview-on');
+  document.getElementById('hud-edit-bar').classList.add('hidden');
+  HUD_EDIT_TARGETS.forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (el) el.removeEventListener('pointerdown', onHudDragStart);
+  });
+  const pauseEl = document.getElementById('pause');
+  if (pauseEl && pauseEl.dataset.hudReopen === '1') {
+    delete pauseEl.dataset.hudReopen;
+    pauseEl.classList.remove('hidden');
+  }
+}
+
+document.getElementById('settings-hud').addEventListener('click', () => {
+  closeSettings();
+  startHudEdit();
+});
+document.getElementById('hud-edit-save').addEventListener('click', () => {
+  stopHudEdit();
+  toast('HUD 布局已保存', 1200);
+});
+document.getElementById('hud-edit-reset').addEventListener('click', () => {
+  store.set('hudLayout', {});
+  applyHudLayout();
+  toast('HUD 布局已重置', 1200);
+});
+document.getElementById('hud-edit-exit').addEventListener('click', stopHudEdit);
+document.getElementById('hud-edit-small').addEventListener('click', () => adjustHudScale(-0.1));
+document.getElementById('hud-edit-big').addEventListener('click', () => adjustHudScale(0.1));
+applyHudLayout();
 
 // 商店
 document.getElementById('shop-tab-items').addEventListener('click', () => { shopTab = 'items'; renderShop(); });

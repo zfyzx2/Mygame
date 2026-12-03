@@ -1161,6 +1161,66 @@
 
   /* 双人模式才显示 P2 奖励条 */
   #ui:not(.two) #drift-reward2 { display: none; }
+/* ---------- HUD 布局编辑 ---------- */
+.hud-editing [data-hud-drag] {
+  outline: 2px dashed rgba(90, 180, 255, .95);
+  outline-offset: 5px;
+  cursor: move;
+  touch-action: none;
+  pointer-events: auto;
+  -webkit-user-select: none;
+  user-select: none;
+  z-index: 80;
+  position: relative;
+}
+.hud-edit-bar {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(8, 16, 26, .94);
+  border: 1px solid rgba(90, 180, 255, .45);
+  color: #dff1ff;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+}
+.hud-edit-bar.hidden { display: none; }
+.hud-edit-bar span { margin-right: 6px; white-space: nowrap; }
+.hud-edit-bar b { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.hud-edit-bar button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 190, 255, .5);
+  background: rgba(30, 60, 90, .9);
+  color: #eaf6ff;
+  font: inherit;
+  cursor: pointer;
+}
+.hud-edit-bar button:active { background: rgba(50, 100, 150, .95); }
+
+/* 触屏：隐藏只有 PC 才需要的键位设置与键盘提示 */
+.touch-ui #settings .keys-grid,
+.touch-ui #settings .set-sub,
+.touch-ui #settings #settings-reset,
+.touch-ui .pause-tip { display: none !important; }
+
+/* HUD 编辑时的游玩模拟背景 */
+.hud-preview {
+  position: fixed; inset: 0; display: none; z-index: 30;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .20) 0 26px, transparent 26px 72px) center / 6px 100% no-repeat,
+    radial-gradient(ellipse at 50% 46%, #3a444b 0%, #262d33 45%, #15191d 100%);
+}
+body.hud-preview-on .hud-preview { display: block; }
+body.hud-preview-on .select,
+body.hud-preview-on .pause { display: none !important; }
+body.hud-preview-on #ui { z-index: 40; }
 </style>
 </head>
 <body>
@@ -1398,6 +1458,7 @@
         <div class="keys-grid" id="keys-grid"></div>
         <div class="panel-actions">
           <button class="ghost" id="settings-reset">恢复默认键位</button>
+          <button class="ghost" id="settings-hud">HUD 布局编辑</button>
           <button id="settings-close">完成</button>
         </div>
       </div>
@@ -1564,7 +1625,18 @@
   </div>
 </div>
 
-<!-- BUILD src-hash=986f4e6bf238c72fc733edcea29ebab4 at=2026-12-03T08:44:15.017Z -->
+<div class="hud-preview" id="hud-preview"></div>
+<div class="hud-edit-bar hidden" id="hud-edit-bar">
+  <span>拖动 HUD 组件调整位置，点选后用 ± 调整大小</span>
+  <button id="hud-edit-small">−</button>
+  <b id="hud-edit-scale">100%</b>
+  <button id="hud-edit-big">+</button>
+  <button id="hud-edit-save">保存</button>
+  <button id="hud-edit-reset">重置</button>
+  <button id="hud-edit-exit">完成</button>
+</div>
+
+<!-- BUILD src-hash=c3b5c7a3881b666fd63bbd1751bec545 at=2026-12-03T09:07:48.048Z -->
 <script>
 (function(){
 'use strict';
@@ -67236,6 +67308,155 @@ document.getElementById('set-line').addEventListener('change', (e) => {
   persist();
   if (guideMesh) guideMesh.visible = e.target.checked;
 });
+
+// ---------------- HUD 布局编辑 ----------------
+// 精简版：暂停 → 设置 → HUD 布局编辑，直接拖动组件，位置按视口百分比保存。
+const HUD_EDIT_TARGETS = [
+  '#hud1 .brand', '#hud1 .stats', '#hud1 .speedo', '#hud1 .nitro', '#hud1 .drift-dial', '#minimap-1',
+  '#hud2 .brand', '#hud2 .stats', '#hud2 .speedo', '#hud2 .nitro', '#hud2 .drift-dial', '#minimap-2',
+];
+let hudEditOn = false;
+let hudDrag = null;
+
+function hudLayoutData() {
+  return store.get('hudLayout', {}) || {};
+}
+
+function applyHudLayout() {
+  const lay = hudLayoutData();
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    const e = hudEntry(i);
+    el.style.transform = hudTransform(e[0], e[1], e[2]);
+  });
+}
+
+/** 单条布局：[水平 vw, 垂直 vh, 缩放]；老数据只有前两项时缩放默认 1 */
+function hudEntry(i) {
+  const p = hudLayoutData()[i];
+  if (!Array.isArray(p)) return [0, 0, 1];
+  return [p[0] || 0, p[1] || 0, Number.isFinite(p[2]) ? p[2] : 1];
+}
+
+function hudTransform(x, y, s) {
+  return `translate(${x}vw, ${y}vh) scale(${s})`;
+}
+
+let hudSelected = -1;
+
+function hudScaleLabel() {
+  const el = document.getElementById('hud-edit-scale');
+  if (!el) return;
+  el.textContent = hudSelected >= 0 ? Math.round(hudEntry(hudSelected)[2] * 100) + '%' : '—';
+}
+
+function adjustHudScale(delta) {
+  if (hudSelected < 0) {
+    toast('先点选一个 HUD 组件', 1200);
+    return;
+  }
+  const e = hudEntry(hudSelected);
+  const s = Math.max(0.5, Math.min(2, Math.round((e[2] + delta) * 10) / 10));
+  const lay = hudLayoutData();
+  lay[hudSelected] = [e[0], e[1], s];
+  store.set('hudLayout', lay);
+  const el = document.querySelector(HUD_EDIT_TARGETS[hudSelected]);
+  if (el) el.style.transform = hudTransform(e[0], e[1], s);
+  hudScaleLabel();
+}
+
+function onHudDragStart(e) {
+  if (!hudEditOn) return;
+  const el = e.currentTarget;
+  const i = Number(el.dataset.hudDrag);
+  hudSelected = i;
+  hudScaleLabel();
+  hudDrag = { el, i, base: hudEntry(i), sx: e.clientX, sy: e.clientY, x: 0, y: 0 };
+  el.setPointerCapture?.(e.pointerId);
+  el.addEventListener('pointermove', onHudDragMove);
+  el.addEventListener('pointerup', onHudDragEnd);
+  el.addEventListener('pointercancel', onHudDragEnd);
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function onHudDragMove(e) {
+  if (!hudDrag) return;
+  const dx = (e.clientX - hudDrag.sx) / window.innerWidth * 100;
+  const dy = (e.clientY - hudDrag.sy) / window.innerHeight * 100;
+  hudDrag.x = hudDrag.base[0] + dx;
+  hudDrag.y = hudDrag.base[1] + dy;
+  hudDrag.el.style.transform = hudTransform(hudDrag.x, hudDrag.y, hudDrag.base[2]);
+}
+
+function onHudDragEnd() {
+  if (!hudDrag) return;
+  const { el, i, x, y, base } = hudDrag;
+  const lay = hudLayoutData();
+  lay[i] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
+  store.set('hudLayout', lay);
+  el.removeEventListener('pointermove', onHudDragMove);
+  el.removeEventListener('pointerup', onHudDragEnd);
+  el.removeEventListener('pointercancel', onHudDragEnd);
+  hudDrag = null;
+}
+
+function startHudEdit() {
+  if (hudEditOn) return;
+  hudEditOn = true;
+  // 暂停遮罩会挡住 HUD，编辑期间先收起，退出再恢复
+  const pauseEl = document.getElementById('pause');
+  if (pauseEl && !pauseEl.classList.contains('hidden')) {
+    pauseEl.dataset.hudReopen = '1';
+    pauseEl.classList.add('hidden');
+  }
+  document.body.classList.add('hud-editing', 'hud-preview-on');
+  document.getElementById('hud-edit-bar').classList.remove('hidden');
+  hudSelected = -1;
+  hudScaleLabel();
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.dataset.hudDrag = String(i);
+    el.addEventListener('pointerdown', onHudDragStart);
+  });
+}
+
+function stopHudEdit() {
+  if (!hudEditOn) return;
+  hudEditOn = false;
+  hudDrag = null;
+  document.body.classList.remove('hud-editing', 'hud-preview-on');
+  document.getElementById('hud-edit-bar').classList.add('hidden');
+  HUD_EDIT_TARGETS.forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (el) el.removeEventListener('pointerdown', onHudDragStart);
+  });
+  const pauseEl = document.getElementById('pause');
+  if (pauseEl && pauseEl.dataset.hudReopen === '1') {
+    delete pauseEl.dataset.hudReopen;
+    pauseEl.classList.remove('hidden');
+  }
+}
+
+document.getElementById('settings-hud').addEventListener('click', () => {
+  closeSettings();
+  startHudEdit();
+});
+document.getElementById('hud-edit-save').addEventListener('click', () => {
+  stopHudEdit();
+  toast('HUD 布局已保存', 1200);
+});
+document.getElementById('hud-edit-reset').addEventListener('click', () => {
+  store.set('hudLayout', {});
+  applyHudLayout();
+  toast('HUD 布局已重置', 1200);
+});
+document.getElementById('hud-edit-exit').addEventListener('click', stopHudEdit);
+document.getElementById('hud-edit-small').addEventListener('click', () => adjustHudScale(-0.1));
+document.getElementById('hud-edit-big').addEventListener('click', () => adjustHudScale(0.1));
+applyHudLayout();
 
 // 商店
 document.getElementById('shop-tab-items').addEventListener('click', () => { shopTab = 'items'; renderShop(); });
