@@ -302,10 +302,10 @@
     color: #ffd166; border-color: rgba(255, 209, 102, 0.55);
   }
   .touch-btn.touch-hand.pressed { background: rgba(255, 209, 102, 0.4); color: #1a1203; }
-  /* 手刹左侧：氮气 / 电量 */
+  /* 油门正上方：氮气 / 电量（按住时等效于同时按住油门，见 inputFrom） */
   .touch-btn.touch-nitro {
-    right: calc(var(--tr) + var(--gas) + 14px + var(--brake) + 12px);
-    bottom: calc(var(--br) + var(--brake) + 26px + (var(--hand) - var(--nitro)) / 2);
+    right: calc(var(--tr) + (var(--gas) - var(--nitro)) / 2);
+    bottom: calc(var(--br) + var(--gas) + 10px);
     width: var(--nitro); height: var(--nitro); border-radius: 50%;
     font-size: clamp(12px, 1.9vmin, 15px);
     color: #9fffdc; border-color: rgba(111, 240, 192, 0.6);
@@ -319,6 +319,44 @@
     font-size: clamp(18px, 3vmin, 24px);
     color: #cfe8f2;
   }
+
+  /* 左上：暂停键（两个竖条），与空格键等效；只在比赛进行中显示。
+     注意：本按钮在 #touch-controls 容器外，容器上的 --reset/--tl 变量在此不可用，
+     尺寸与位置必须写死，否则变量解析失败会把按钮撑成整块。 */
+  .touch-btn.touch-pause {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    width: clamp(40px, 7.5vmin, 54px); height: clamp(40px, 7.5vmin, 54px);
+    border-radius: 22%;
+    color: #d7f4ff; border-color: rgba(120, 200, 220, 0.55);
+    z-index: 16;
+  }
+  .touch-btn.touch-pause svg { width: 52%; height: 52%; }
+  body.touch-ui #touch-pause { display: none; }
+  body.touch-ui #touch-pause.show { display: flex; }
+
+  /* 右上角：全屏按钮（菜单与比赛中都可用）。尺寸写死，不引用触控容器的变量 */
+  #fullscreen-btn {
+    position: absolute; z-index: 45;
+    /* 父容器 #ui 是 pointer-events:none，按钮必须显式开启，否则点击穿透、完全无反应 */
+    pointer-events: auto;
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    right: calc(14px + env(safe-area-inset-right, 0px));
+    width: 44px; height: 44px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    color: #d7f4ff; background: rgba(9, 16, 20, 0.55);
+    border: 1px solid rgba(120, 200, 220, 0.42);
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+    touch-action: manipulation;
+  }
+  #fullscreen-btn svg {
+    width: 56%; height: 56%; fill: none; stroke: currentColor;
+    stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+    pointer-events: none;
+  }
+  #fullscreen-btn:active { background: rgba(53, 224, 255, 0.35); }
 
   /* 竖屏优先提示：手机横屏才有足够视野 */
   #rotate-hint {
@@ -586,12 +624,34 @@
 
   /* ---------- 自绘赛道 ---------- */
   #editor-status.warn { color: #ffd166; letter-spacing: 1px; }
+  /* 绘制界面：左侧大画布 + 右侧参数/按钮竖排（按草图），画布占满可用高度 */
+  #editor .select-panel { height: calc(100vh - 32px); }
+  .editor-main {
+    display: flex; gap: 16px; flex: 1 1 auto; min-height: 0;
+  }
+  .editor-canvas-wrap {
+    flex: 1 1 auto; min-width: 0; min-height: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .editor-side {
+    flex: 0 0 clamp(150px, 22vw, 230px);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .editor-side .editor-opts {
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px;
+    margin: 0 0 14px;
+  }
+  .editor-side .editor-opts label { justify-content: space-between; }
+  .editor-side .editor-actions {
+    flex-direction: column; margin-top: auto; gap: 10px;
+  }
+  .editor-side .editor-actions button { width: 100%; }
   #editor-canvas {
-    display: block; margin: 0 auto;
-    width: 100%;
-    /* 保持 1000:640 比例，同时保证整体不超出屏幕高度 */
-    max-width: calc((100vh - 260px) * 1.5625);
-    height: auto;
+    display: block;
+    /* width/height 均 auto + max 双约束：按内在 1000:640 比例等比缩放，
+       元素框精确等于内容尺寸，getBoundingClientRect 坐标换算不会偏移。 */
+    width: auto; height: auto;
+    max-width: 100%; max-height: 100%;
     border-radius: 14px; border: 1px solid rgba(120, 200, 220, 0.2);
     cursor: crosshair; touch-action: none;
   }
@@ -616,8 +676,12 @@
     pointer-events: auto;
   }
   .result.hidden { opacity: 0; pointer-events: none; }
+  /* 卡片按视口高度自适应：横屏手机上原来会上下被裁，改成随高度缩小 + 兜底滚动 */
   .card {
-    width: min(86vw, 400px); padding: 30px 30px 26px;
+    width: min(86vw, 400px);
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    padding: clamp(14px, 3.2vh, 30px) clamp(18px, 4vw, 30px) clamp(12px, 2.8vh, 26px);
     background: linear-gradient(165deg, rgba(20, 34, 40, 0.96), rgba(9, 15, 18, 0.98));
     border: 1px solid rgba(120, 200, 220, 0.22);
     border-radius: 22px;
@@ -625,22 +689,22 @@
     text-align: center;
   }
   .card .rk {
-    font-size: 46px; font-weight: 800; letter-spacing: 2px;
+    font-size: clamp(30px, 7.4vh, 46px); font-weight: 800; letter-spacing: 2px; line-height: 1.15;
     background: linear-gradient(90deg, #35e0ff, #9df7c7);
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
-  .card .sub { margin-top: 6px; font-size: 13px; letter-spacing: 3px; color: #7fa3b0; }
-  .rows { margin: 22px 0 24px; display: flex; flex-direction: column; gap: 10px; }
+  .card .sub { margin-top: clamp(2px, 0.8vh, 6px); font-size: clamp(10px, 2.3vh, 13px); letter-spacing: 3px; color: #7fa3b0; }
+  .rows { margin: clamp(10px, 2.4vh, 22px) 0 clamp(10px, 2.6vh, 24px); display: flex; flex-direction: column; gap: clamp(6px, 1.2vh, 10px); }
   .rows div {
     display: flex; justify-content: space-between; align-items: baseline;
-    padding: 10px 14px; border-radius: 10px;
+    padding: clamp(6px, 1.4vh, 10px) 14px; border-radius: 10px;
     background: rgba(255, 255, 255, 0.045);
   }
-  .rows span { font-size: 13px; color: #8fb3c0; letter-spacing: 1px; }
-  .rows b { font-size: 19px; font-variant-numeric: tabular-nums; color: #f4fbff; }
+  .rows span { font-size: clamp(11px, 2.2vh, 13px); color: #8fb3c0; letter-spacing: 1px; }
+  .rows b { font-size: clamp(16px, 3.4vh, 19px); font-variant-numeric: tabular-nums; color: #f4fbff; }
   .card button {
-    width: 100%; padding: 13px 0; border: none; border-radius: 12px;
-    font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: 2px;
+    width: 100%; padding: clamp(9px, 2vh, 13px) 0; border: none; border-radius: 12px;
+    font-family: inherit; font-size: clamp(13px, 2.4vh, 15px); font-weight: 700; letter-spacing: 2px;
     color: #041418; cursor: pointer;
     background: linear-gradient(90deg, #35e0ff, #6ff0c0);
     transition: transform 0.15s, box-shadow 0.15s;
@@ -649,7 +713,7 @@
   .card button:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(53, 224, 255, 0.42); }
   .card button:active { transform: translateY(1px); }
   .card button.ghost {
-    margin-top: 10px;
+    margin-top: clamp(6px, 1.4vh, 10px);
     background: transparent;
     color: #cfe9f2;
     border: 1px solid rgba(120, 200, 220, 0.28);
@@ -696,9 +760,45 @@
     background: rgba(0, 0, 0, 0.35); color: #e9f3f7;
     border: 1px solid rgba(120, 200, 220, 0.3);
   }
+  /* 赛道区：左侧九宫格 + 右侧竖排入口按钮（按草图），按钮不再占用赛道高度 */
+  .track-main {
+    display: flex; gap: 16px; flex: 1 1 auto; min-height: 0;
+  }
+  .track-entry-row {
+    display: flex; flex-direction: column; gap: 14px;
+    flex: 0 0 clamp(150px, 21vw, 210px); min-height: 0;
+  }
+  .track-entry-btn {
+    flex: 1 1 0; min-width: 0;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    padding: 14px 16px; border-radius: 16px; cursor: pointer;
+    font-family: inherit; color: #e9f3f7; text-align: left;
+    background: linear-gradient(165deg, rgba(20, 44, 52, 0.95), rgba(9, 20, 24, 0.98));
+    border: 1px solid rgba(53, 224, 255, 0.42);
+    transition: transform 0.16s, border-color 0.16s, box-shadow 0.16s;
+  }
+  .track-entry-btn:active { transform: scale(0.97); }
+  .track-entry-btn .te-ico {
+    font-size: clamp(24px, 4vh, 34px); line-height: 1; color: #6ff0c0;
+    display: flex; align-items: center; justify-content: center;
+    width: clamp(38px, 6vh, 52px); height: clamp(38px, 6vh, 52px); flex: 0 0 auto;
+    border-radius: 12px; background: rgba(111, 240, 192, 0.1);
+    border: 1px solid rgba(111, 240, 192, 0.3);
+  }
+  #entry-ai .te-ico {
+    color: #ffd166; background: rgba(255, 209, 102, 0.1);
+    border-color: rgba(255, 209, 102, 0.3);
+  }
+  .track-entry-btn .te-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .track-entry-btn .te-text b { font-size: clamp(15px, 2.2vh, 19px); font-weight: 800; letter-spacing: 1px; }
+  .track-entry-btn .te-text small { font-size: 11px; color: #7fa3b0; white-space: nowrap; }
+  .track-entry-btn:hover {
+    border-color: rgba(53, 224, 255, 0.9);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+  }
   .track-list {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
-    flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px;
+    flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding-right: 6px;
     align-content: start;
     scrollbar-width: thin; scrollbar-color: rgba(53, 224, 255, 0.45) transparent;
   }
@@ -899,7 +999,8 @@
     .lap-split { top: 64px; font-size: 11px; padding: 4px 12px; }
     .lap-split b { font-size: 13px; }
     .lap-split.p2 { top: calc(50% + 64px); }
-    .track-list { grid-template-columns: 1fr; }
+    /* 赛道九宫格始终保持 3 列（横屏有右侧按钮占位，卡片自适应变窄即可） */
+    .track-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .select { align-items: flex-start; }
     .select-head .title { font-size: 26px; letter-spacing: 6px; }
     .minimap { left: 10px; top: 78px; padding: 5px; }
@@ -1177,6 +1278,17 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5L12 6l6.5 6.5M5.5 19L12 12.5 18.5 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </div>
+
+    <!-- 屏幕暂停键：两个竖条，等效键盘空格键；放在触控区外，避免被驾驶 touchstart 拦截 -->
+    <button type="button" class="touch-btn touch-pause" id="touch-pause" aria-label="暂停" title="暂停 / 继续（等同空格键）" draggable="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4.2" height="16" rx="1.1"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.1"/></svg>
+    </button>
+
+    <!-- 全屏按钮：点击请求全屏，隐藏浏览器地址栏，让画面占满屏幕 -->
+    <button type="button" id="fullscreen-btn" aria-label="全屏" title="全屏显示" draggable="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+
     <div id="rotate-hint"><b>请横屏游玩</b><span>旋转设备后自动继续</span></div>
 
     <div class="pause hidden" id="pause">
@@ -1348,7 +1460,20 @@
             </select>
           </label>
         </div>
-        <div class="track-list" id="track-list"></div>
+        <!-- 赛道区：左侧九宫格 + 右侧竖排「绘画 / AI 生成」入口（按草图布局） -->
+        <div class="track-main">
+          <div class="track-list" id="track-list"></div>
+          <div class="track-entry-row">
+            <button class="track-entry-btn" id="entry-draw" type="button">
+              <span class="te-ico">✎</span>
+              <span class="te-text"><b>绘画</b><small>自由绘制赛道</small></span>
+            </button>
+            <button class="track-entry-btn" id="entry-ai" type="button">
+              <span class="te-ico">✦</span>
+              <span class="te-text"><b>AI 生成</b><small>随机 30 条赛道</small></span>
+            </button>
+          </div>
+        </div>
         <div class="panel-actions">
           <button class="ghost" id="track-back">返回选车</button>
         </div>
@@ -1375,34 +1500,40 @@
           <div class="title">绘制赛道</div>
           <div class="sub warn" id="editor-status">按住鼠标左键绘制</div>
         </div>
-        <div class="editor-opts">
-          <label>圈数
-            <select id="ed-laps">
-              <option>1</option>
-              <option selected>2</option>
-              <option>3</option>
-              <option>4</option>
-              <option>5</option>
-            </select>
-          </label>
-          <label>检查点
-            <select id="ed-gates">
-              <option>0</option>
-              <option>1</option>
-              <option>2</option>
-              <option selected>3</option>
-              <option>4</option>
-              <option>5</option>
-            </select>
-          </label>
-          <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
-        </div>
-        <canvas id="editor-canvas" width="1000" height="640"></canvas>
-        <div class="panel-actions">
-          <button class="ghost" id="editor-startpick">选择起点</button>
-          <button class="ghost" id="editor-clear">清除</button>
-          <button class="ghost" id="editor-cancel">返回</button>
-          <button id="editor-done">完成并开赛</button>
+        <div class="editor-main">
+          <div class="editor-canvas-wrap">
+            <canvas id="editor-canvas" width="1000" height="640"></canvas>
+          </div>
+          <div class="editor-side">
+            <div class="editor-opts">
+              <label>圈数
+                <select id="ed-laps">
+                  <option>1</option>
+                  <option selected>2</option>
+                  <option>3</option>
+                  <option>4</option>
+                  <option>5</option>
+                </select>
+              </label>
+              <label>检查点
+                <select id="ed-gates">
+                  <option>0</option>
+                  <option>1</option>
+                  <option>2</option>
+                  <option selected>3</option>
+                  <option>4</option>
+                  <option>5</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
+            </div>
+            <div class="panel-actions editor-actions">
+              <button class="ghost" id="editor-startpick">选择起点</button>
+              <button class="ghost" id="editor-clear">清除</button>
+              <button class="ghost" id="editor-cancel">返回</button>
+              <button id="editor-done">完成并开赛</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
