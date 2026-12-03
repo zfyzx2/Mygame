@@ -251,6 +251,7 @@
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none; user-select: none;
     -webkit-touch-callout: none;
+    transform: var(--btn-tf, none);
     transition: background 0.08s, transform 0.08s, border-color 0.08s;
   }
   /* 图标按钮：图标不参与文字选择，长按不会触发识别 */
@@ -260,7 +261,7 @@
   }
   .touch-btn.pressed {
     background: rgba(53, 224, 255, 0.35); border-color: rgba(53, 224, 255, 0.95);
-    color: #041418; transform: scale(0.95);
+    color: #041418; transform: var(--btn-tf, scale(1)) scale(0.95);
   }
 
   /* 左下：左右方向键 */
@@ -1221,6 +1222,18 @@ body.hud-preview-on .hud-preview { display: block; }
 body.hud-preview-on .select,
 body.hud-preview-on .pause { display: none !important; }
 body.hud-preview-on #ui { z-index: 40; }
+
+/* 按键布局编辑：模拟比赛画面，触控按键浮在最上层可拖动 */
+body.btn-editing #touch-controls { display: block; z-index: 46; }
+body.btn-editing #touch-pause { display: none !important; }
+body.btn-editing .touch-btn,
+body.btn-editing .touch-steer { transition: none; }
+body.btn-editing [data-touch-edit] { outline: 2px dashed rgba(53, 224, 255, .5); outline-offset: 3px; }
+body.btn-editing [data-touch-edit].touch-edit-sel { outline: 2px solid #35e0ff; outline-offset: 3px; }
+body.btn-editing #touch-edit-bar { display: flex; }
+#touch-edit-bar { flex-wrap: wrap; justify-content: center; max-width: 96vw; row-gap: 6px; }
+#touch-edit-bar span { white-space: normal; width: 100%; text-align: center; }
+body:not(.touch-ui) #settings-touch { display: none; }
 </style>
 </head>
 <body>
@@ -1458,6 +1471,7 @@ body.hud-preview-on #ui { z-index: 40; }
         <div class="keys-grid" id="keys-grid"></div>
         <div class="panel-actions">
           <button class="ghost" id="settings-reset">恢复默认键位</button>
+          <button class="ghost" id="settings-touch">自定义按键布局</button>
           <button class="ghost" id="settings-hud">HUD 布局编辑</button>
           <button id="settings-close">完成</button>
         </div>
@@ -1642,7 +1656,16 @@ body.hud-preview-on #ui { z-index: 40; }
   <button id="hud-edit-reset">重置</button>
   <button id="hud-edit-exit">完成</button>
 </div>
+<div class="hud-edit-bar hidden" id="touch-edit-bar">
+  <span>拖动按键调整位置，点选后用 ± 调整大小</span>
+  <button id="touch-edit-small">−</button>
+  <b id="touch-edit-scale">100%</b>
+  <button id="touch-edit-big">+</button>
+  <button id="touch-edit-save">保存</button>
+  <button id="touch-edit-reset">重置</button>
+  <button id="touch-edit-exit">完成</button>
+</div>
 
-<script type="module" src="./src/main.js?v=33"></script>
+<script type="module" src="./src/main.js?v=34"></script>
 </body>
 </html>

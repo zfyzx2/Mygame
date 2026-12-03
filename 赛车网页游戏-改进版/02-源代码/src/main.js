@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=33';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=33';
-import { AIController } from './ai.js?v=33';
-import { CARS, radarSvg } from './cars.js?v=33';
-import { DriftEffects } from './skid.js?v=33';
-import { resolveTheme } from './scenery.js?v=33';
-import { TrackEditor } from './editor.js?v=33';
-import { generateTracks } from './generated.js?v=33';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=33';
-import { AudioEngine } from './audio.js?v=33';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=33';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=34';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=34';
+import { AIController } from './ai.js?v=34';
+import { CARS, radarSvg } from './cars.js?v=34';
+import { DriftEffects } from './skid.js?v=34';
+import { resolveTheme } from './scenery.js?v=34';
+import { TrackEditor } from './editor.js?v=34';
+import { generateTracks } from './generated.js?v=34';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=34';
+import { AudioEngine } from './audio.js?v=34';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=34';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -199,9 +199,12 @@ function persist() {
 // ---------------- 触控判定 ----------------
 // 纯触屏设备（手机/平板）显示虚拟按键；桌面可用 ?touch=1 强制预览。
 // 判定放在渲染器创建之前，因为移动端要下调 pixelRatio 上限保帧率。
+// 触屏识别：?touch=1 强制开启；否则多点触控设备（手机/平板）也算。
+// 部分手机浏览器「桌面模式」下 hover/pointer 媒体查询会报成鼠标，所以不能再只看媒体查询。
 const TOUCH_UI = typeof location !== 'undefined' && new URLSearchParams(location.search).has('touch')
-  || (typeof window !== 'undefined' && !!window.matchMedia
-    && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+  || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0
+    && (window.innerWidth <= 1180
+      || (!!window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
 const MAX_DPR = TOUCH_UI ? 1.5 : 2;
 if (TOUCH_UI) document.body.classList.add('touch-ui');
 
@@ -225,6 +228,7 @@ const touchControlsEl = document.getElementById('touch-controls');
 const touchBtns = Array.from(document.querySelectorAll('#touch-controls [data-touch]'));
 const touchNitroBtn = document.querySelector('#touch-controls [data-touch="nitro"]');
 const TOUCH_TOL = 14; // 命中容差（px）：按到按钮边缘或缝隙里也能吸附到最近的键
+let touchEditOn = false; // 按键布局编辑中：屏蔽驾驶输入，避免拖动被当成按住按键
 
 // 由映射重建输入集合与按钮高亮：一指松开只清它自己，绝不误删其它手指
 function rebuildTouchState() {
@@ -268,6 +272,7 @@ function nearestTouchBtn(x, y, tol) {
 // 一旦某根手指锁定了某个键，在它抬起之前绝不再改判——手指滑出边界、按钮按下缩放，
 // 都不会让「左转」突然变成「右转」。
 function trackTouch(t) {
+  if (touchEditOn) return false;
   if (touchTouchMap.has(t.identifier)) return false;
   const btn = nearestTouchBtn(t.clientX, t.clientY, TOUCH_TOL);
   if (!btn) return false;
@@ -342,7 +347,7 @@ window.addEventListener('touchmove', onTouchMove, { passive: false });
 // 桌面鼠标 / 非 touch 的 pointer 回退：触屏产生的 pointer 直接忽略，避免与 touch 重复
 touchBtns.forEach((btn) => {
   btn.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (touchEditOn || e.pointerType === 'touch') return;
     e.preventDefault();
     audio.ensure();
     const action = btn.dataset.touch;
@@ -2969,6 +2974,161 @@ document.getElementById('hud-edit-exit').addEventListener('click', stopHudEdit);
 document.getElementById('hud-edit-small').addEventListener('click', () => adjustHudScale(-0.1));
 document.getElementById('hud-edit-big').addEventListener('click', () => adjustHudScale(0.1));
 applyHudLayout();
+
+// ---------------- 触控按键布局编辑 ----------------
+// 设置 → 自定义按键布局：进入模拟比赛画面，拖动按键改位置，点选后 ± 改大小。
+const TOUCH_EDIT_TARGETS = [
+  ['steer', '#touch-controls .touch-steer'],
+  ['gas', '#touch-controls .touch-gas'],
+  ['brake', '#touch-controls .touch-brake'],
+  ['hand', '#touch-controls .touch-hand'],
+  ['nitro', '#touch-controls .touch-nitro'],
+  ['reset', '#touch-controls .touch-reset'],
+];
+let touchEditSel = '';
+let touchDrag = null;
+
+function touchLayoutData() {
+  const lay = store.get('touchLayout', {});
+  return lay && typeof lay === 'object' && !Array.isArray(lay) ? lay : {};
+}
+
+/** 单条布局：[水平偏移 vw, 垂直偏移 vh, 缩放] */
+function touchEntry(key) {
+  const p = touchLayoutData()[key];
+  if (!Array.isArray(p)) return [0, 0, 1];
+  return [Number(p[0]) || 0, Number(p[1]) || 0, Number.isFinite(p[2]) ? p[2] : 1];
+}
+
+function touchTransform(key) {
+  const e = touchEntry(key);
+  return `translate(${e[0]}vw, ${e[1]}vh) scale(${e[2]})`;
+}
+
+function applyTouchLayout() {
+  TOUCH_EDIT_TARGETS.forEach(([key, sel]) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    if (key === 'steer') el.style.transform = touchTransform(key);
+    else el.style.setProperty('--btn-tf', touchTransform(key));
+  });
+}
+
+function touchScaleLabel() {
+  const el = document.getElementById('touch-edit-scale');
+  if (!el) return;
+  el.textContent = touchEditSel ? Math.round(touchEntry(touchEditSel)[2] * 100) + '%' : '—';
+}
+
+function selectTouchTarget(key) {
+  touchEditSel = key;
+  TOUCH_EDIT_TARGETS.forEach(([k, sel]) => {
+    const el = document.querySelector(sel);
+    if (el) el.classList.toggle('touch-edit-sel', k === key);
+  });
+  touchScaleLabel();
+}
+
+function adjustTouchScale(delta) {
+  if (!touchEditSel) {
+    toast('先点选一个按键', 1200);
+    return;
+  }
+  const e = touchEntry(touchEditSel);
+  const s = Math.max(0.6, Math.min(2, Math.round((e[2] + delta) * 10) / 10));
+  const lay = touchLayoutData();
+  lay[touchEditSel] = [e[0], e[1], s];
+  store.set('touchLayout', lay);
+  applyTouchLayout();
+  touchScaleLabel();
+}
+
+function onTouchEditStart(e) {
+  if (!touchEditOn) return;
+  const el = e.currentTarget;
+  const key = el.dataset.touchEdit;
+  selectTouchTarget(key);
+  const base = touchEntry(key);
+  touchDrag = { el, key, base, sx: e.clientX, sy: e.clientY, x: base[0], y: base[1] };
+  el.setPointerCapture?.(e.pointerId);
+  el.addEventListener('pointermove', onTouchEditMove);
+  el.addEventListener('pointerup', onTouchEditEnd);
+  el.addEventListener('pointercancel', onTouchEditEnd);
+  e.preventDefault();
+  e.stopPropagation();
+}
+
+function onTouchEditMove(e) {
+  if (!touchDrag) return;
+  touchDrag.x = touchDrag.base[0] + (e.clientX - touchDrag.sx) / window.innerWidth * 100;
+  touchDrag.y = touchDrag.base[1] + (e.clientY - touchDrag.sy) / window.innerHeight * 100;
+  const tf = `translate(${touchDrag.x}vw, ${touchDrag.y}vh) scale(${touchDrag.base[2]})`;
+  if (touchDrag.key === 'steer') touchDrag.el.style.transform = tf;
+  else touchDrag.el.style.setProperty('--btn-tf', tf);
+}
+
+function onTouchEditEnd() {
+  if (!touchDrag) return;
+  const { el, key, base } = touchDrag;
+  const lay = touchLayoutData();
+  lay[key] = [Math.round(touchDrag.x * 10) / 10, Math.round(touchDrag.y * 10) / 10, base[2]];
+  store.set('touchLayout', lay);
+  el.removeEventListener('pointermove', onTouchEditMove);
+  el.removeEventListener('pointerup', onTouchEditEnd);
+  el.removeEventListener('pointercancel', onTouchEditEnd);
+  touchDrag = null;
+  applyTouchLayout();
+}
+
+function startTouchEdit() {
+  if (touchEditOn) return;
+  touchEditOn = true;
+  clearTouchInput();
+  document.body.classList.add('btn-editing', 'hud-preview-on');
+  document.getElementById('touch-edit-bar').classList.remove('hidden');
+  touchEditSel = '';
+  touchScaleLabel();
+  TOUCH_EDIT_TARGETS.forEach(([key, sel]) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.dataset.touchEdit = key;
+    el.addEventListener('pointerdown', onTouchEditStart);
+  });
+}
+
+function stopTouchEdit() {
+  if (!touchEditOn) return;
+  touchEditOn = false;
+  touchDrag = null;
+  document.body.classList.remove('btn-editing', 'hud-preview-on');
+  document.getElementById('touch-edit-bar').classList.add('hidden');
+  TOUCH_EDIT_TARGETS.forEach(([, sel]) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    el.removeEventListener('pointerdown', onTouchEditStart);
+    el.classList.remove('touch-edit-sel');
+  });
+  clearTouchInput();
+  applyTouchLayout();
+}
+
+document.getElementById('settings-touch').addEventListener('click', () => {
+  closeSettings();
+  startTouchEdit();
+});
+document.getElementById('touch-edit-save').addEventListener('click', () => {
+  stopTouchEdit();
+  toast('按键布局已保存', 1200);
+});
+document.getElementById('touch-edit-reset').addEventListener('click', () => {
+  store.set('touchLayout', {});
+  applyTouchLayout();
+  toast('按键布局已重置', 1200);
+});
+document.getElementById('touch-edit-exit').addEventListener('click', stopTouchEdit);
+document.getElementById('touch-edit-small').addEventListener('click', () => adjustTouchScale(-0.1));
+document.getElementById('touch-edit-big').addEventListener('click', () => adjustTouchScale(0.1));
+applyTouchLayout();
 
 // 商店
 document.getElementById('shop-tab-items').addEventListener('click', () => { shopTab = 'items'; renderShop(); });
