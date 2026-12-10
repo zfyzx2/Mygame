@@ -548,7 +548,10 @@ const SUITE = String.raw`
       const gripBtn = solo.querySelector('[data-mode="grip"]');
       if (gripBtn) gripBtn.click();
       try {
-        persisted = JSON.parse(localStorage.getItem('race_settings') || '{}').driveModes || {};
+        // 新存档为单档 race_save；保留旧 key 回退，兼容未迁移的环境
+        const raw = JSON.parse(localStorage.getItem('race_save') || 'null');
+        const legacy = JSON.parse(localStorage.getItem('race_settings') || '{}');
+        persisted = (raw && raw.settings && raw.settings.driveModes) || legacy.driveModes || {};
       } catch (err) { persisted = {}; }
       const driftBtn = solo.querySelector('[data-mode="drift"]');
       if (driftBtn) driftBtn.click();

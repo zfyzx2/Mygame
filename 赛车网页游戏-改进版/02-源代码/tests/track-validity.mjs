@@ -265,7 +265,11 @@ try {
     const cards = Array.from(document.getElementById('track-list').children)
       .filter((el) => el.classList && el.classList.contains('track-card') && el.querySelector('.t-diff'));
     let stored = null;
-    try { stored = JSON.parse(localStorage.getItem('race_settings') || 'null'); } catch {}
+    try {
+      // 新存档为单档 race_save；保留旧 key 回退，兼容未迁移的环境
+      const raw = JSON.parse(localStorage.getItem('race_save') || 'null');
+      stored = raw && raw.settings ? raw.settings : JSON.parse(localStorage.getItem('race_settings') || 'null');
+    } catch {}
     return {
       widths: cards.map((c) => ((c.querySelector('.t-width') || {}).textContent || '').trim()),
       storedDiff: stored ? stored.difficulty : null,

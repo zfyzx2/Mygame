@@ -958,6 +958,15 @@
 
   /* ---------- 设置 ---------- */
   .settings-panel { width: min(96vw, 720px); overflow-y: auto; }
+  .save-io { display: flex; gap: 10px; flex-wrap: wrap; flex: 0 0 auto; }
+  .save-io button { flex: 1 1 140px; }
+  .save-code {
+    width: 100%; min-height: 64px; margin-top: 10px; padding: 8px 10px;
+    border-radius: 8px; border: 1px solid rgba(120, 200, 220, 0.25);
+    background: rgba(0, 0, 0, 0.28); color: #cfe9f2;
+    font-family: inherit; font-size: 11px; line-height: 1.5; resize: vertical;
+    flex: 0 0 auto;
+  }
   .set-row {
     display: flex; align-items: center; gap: 14px; margin-bottom: 10px;
     padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04);
@@ -1554,6 +1563,14 @@ body:not(.touch-ui) #settings-touch { display: none; }
         </div>
         <div class="set-sub">自定义键位（点击后按下新按键）</div>
         <div class="keys-grid" id="keys-grid"></div>
+        <div class="set-sub">存档备份（换浏览器 / 清缓存后恢复）</div>
+        <div class="save-io">
+          <button class="ghost" id="save-export">导出存档</button>
+          <button class="ghost" id="save-import">导入存档</button>
+          <input type="file" id="save-import-file" accept=".json,application/json" hidden />
+        </div>
+        <textarea id="save-code" class="save-code" spellcheck="false"
+          placeholder="粘贴导出的存档字符串后点「导入存档」，或直接点「导入存档」选择 .json 文件"></textarea>
         <div class="panel-actions">
           <button class="ghost" id="settings-reset">恢复默认键位</button>
           <button class="ghost" id="settings-touch">自定义按键布局</button>
@@ -1802,7 +1819,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=114827efbbf3cd7a21196323511b1ef8 at=2026-12-10T10:34:49.737Z -->
+<!-- BUILD src-hash=01f0563e230d04ed1c66dcb41276ebb1 at=2026-12-10T13:48:34.022Z -->
 <script>
 (function(){
 'use strict';
@@ -71149,7 +71166,103 @@ const perfSlipEl = document.getElementById('perf-slip');
 const perfGripEl = document.getElementById('perf-grip');
 const perfTireEl = document.getElementById('perf-tire');
 
-// ---------------- 持久化 ----------------
+// ---------------- 持久化（单档 + 备份 + 版本号） ----------------
+// 主档 race_save 保存整份进度；race_save_backup 保存"上一次落盘"的整份快照（带时间戳）。
+// 旧版分 key（race_coins / race_ownedCars / …）只读不删：升级时迁入主档，
+// 回滚旧版本时旧 key 仍然可读，不会因为升级丢数据。
+// genSeen / hudLayout / touchLayout 属于可重建的界面偏好，继续使用独立 key，不进主档。
+const SAVE_VERSION = 1;
+const SAVE_MAIN_KEY = 'race_save';
+const SAVE_BACKUP_KEY = 'race_save_backup';
+const LEGACY_KEYS = ['coins', 'ownedCars', 'ownedItems', 'campaign', 'settings', 'myTracks'];
+const DEFAULT_SETTINGS = {
+  volume: 0.7, genCount: 30, keybinds: null, difficulty: 2,
+  aiLevel: 4, aiBoost: 0, driveModes: {},
+};
+const DEFAULT_SAVE = {
+  coins: 1000,
+  ownedCars: [],
+  ownedItems: [],
+  campaign: { stars: {}, best: {}, unlocked: 1 },
+  settings: { ...DEFAULT_SETTINGS },
+  myTracks: [],
+};
+
+// localStorage 可用性探测：隐私模式/禁用存储时 setItem 会抛错，游戏仍要能正常玩。
+let storageReady = true;
+try {
+  localStorage.setItem('race__probe', '1');
+  localStorage.removeItem('race__probe');
+} catch (e) {
+  storageReady = false;
+}
+
+// 存档写入失败的提示：同一会话最多 3 次，避免配额满时反复刷屏
+let saveWarnCount = 0;
+function notifySaveProblem(text) {
+  if (saveWarnCount >= 3) return;
+  saveWarnCount += 1;
+  // 模块初始化阶段 toastTimer 尚未初始化，延迟到调用栈结束再弹
+  setTimeout(() => toast(text, 4200), 80);
+}
+
+function readJsonKey(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? null : JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 主档结构校验：关键字段缺失或类型不对都视为损坏，交给备份/旧 key 兜底 */
+function isSaveObject(data) {
+  return !!data && typeof data === 'object' && !Array.isArray(data)
+    && Number.isFinite(Number(data.version))
+    && Number.isFinite(Number(data.coins))
+    && Array.isArray(data.ownedCars) && Array.isArray(data.ownedItems)
+    && !!data.campaign && typeof data.campaign === 'object' && !Array.isArray(data.campaign)
+    && !!data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings)
+    && Array.isArray(data.myTracks);
+}
+
+/** 空档判定：金币是默认值且车库/套件都为空。用于启动自检时抢回数据 */
+function isEmptyProgress(data) {
+  return !!data
+    && Number(data.coins) === DEFAULT_SAVE.coins
+    && (!data.ownedCars || data.ownedCars.length === 0)
+    && (!data.ownedItems || data.ownedItems.length === 0);
+}
+
+/** 按 version 逐级迁移：以后任何字段改名/结构调整都必须在这里加分支，禁止直接改字段名 */
+function migrateSave(data) {
+  let v = Number(data.version) || 1;
+  while (v < SAVE_VERSION) {
+    switch (v) {
+      // 示例：case 1: data.newField = data.oldField; delete data.oldField; v = 2; break;
+      default:
+        v = SAVE_VERSION;
+        break;
+    }
+  }
+  data.version = SAVE_VERSION;
+  return data;
+}
+
+function withSaveDefaults(data) {
+  const out = {
+    ...DEFAULT_SAVE,
+    ...data,
+    campaign: { ...DEFAULT_SAVE.campaign, ...(data && data.campaign) },
+    settings: { ...DEFAULT_SETTINGS, ...(data && data.settings) },
+  };
+  out.ownedCars = Array.isArray(out.ownedCars) ? out.ownedCars : [];
+  out.ownedItems = Array.isArray(out.ownedItems) ? out.ownedItems : [];
+  out.myTracks = Array.isArray(out.myTracks) ? out.myTracks : [];
+  return out;
+}
+
+// 独立小 key（genSeen / hudLayout / touchLayout）仍走这里；写入失败要让用户看见
 const store = {
   get(key, def) {
     try {
@@ -71162,9 +71275,94 @@ const store = {
   set(key, val) {
     try {
       localStorage.setItem('race_' + key, JSON.stringify(val));
-    } catch (e) { /* ignore */ }
+      return true;
+    } catch (e) {
+      notifySaveProblem('存档写入失败：浏览器可能禁用了本地存储或空间已满，本次进度可能丢失');
+      return false;
+    }
   },
 };
+
+/** 旧版六个分 key 的迁移读取；只在旧 key 有内容时返回 */
+function readLegacyProgress() {
+  let hasLegacy = false;
+  for (const key of LEGACY_KEYS) {
+    try {
+      if (localStorage.getItem('race_' + key) !== null) { hasLegacy = true; break; }
+    } catch (e) { /* 存储不可用 */ }
+  }
+  if (!hasLegacy) return null;
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const coins = Number(store.get('coins', DEFAULT_SAVE.coins));
+  return {
+    version: SAVE_VERSION,
+    coins: Number.isFinite(coins) ? coins : DEFAULT_SAVE.coins,
+    ownedCars: arr(store.get('ownedCars', [])),
+    ownedItems: arr(store.get('ownedItems', [])),
+    campaign: obj(store.get('campaign', DEFAULT_SAVE.campaign)),
+    settings: obj(store.get('settings', DEFAULT_SAVE.settings)),
+    myTracks: arr(store.get('myTracks', [])),
+  };
+}
+
+function writeMainSave(data) {
+  try {
+    localStorage.setItem(SAVE_MAIN_KEY, JSON.stringify(data));
+    return true;
+  } catch (e) {
+    if (storageReady) notifySaveProblem('存档写入失败：浏览器可能禁用了本地存储或空间已满，本次进度可能丢失');
+    return false;
+  }
+}
+
+/** 读取主档：损坏→备份；空档而备份有数据→备份；都没有→旧 key 迁移 */
+function loadProgress() {
+  const main = readJsonKey(SAVE_MAIN_KEY);
+  const backupRec = readJsonKey(SAVE_BACKUP_KEY);
+  const backup = backupRec && isSaveObject(backupRec.data) ? backupRec.data : null;
+  let data = null;
+  let notice = '';
+
+  if (isSaveObject(main)) {
+    data = migrateSave(main);
+    if (isEmptyProgress(data)) {
+      if (backup && !isEmptyProgress(backup)) {
+        data = migrateSave(backup);
+        notice = '检测到存档异常，已从备份恢复';
+      } else {
+        const legacy = readLegacyProgress();
+        if (legacy && !isEmptyProgress(legacy)) {
+          data = legacy;
+          notice = '检测到存档异常，已从旧版本存档恢复';
+        }
+      }
+    }
+  } else if (backup && !isEmptyProgress(backup)) {
+    data = migrateSave(backup);
+    notice = '检测到存档异常，已从备份恢复';
+  } else {
+    const legacy = readLegacyProgress();
+    if (legacy && !isEmptyProgress(legacy)) {
+      data = legacy;
+      notice = (!main && !backupRec) ? '已从旧版本存档迁移' : '检测到存档异常，已从旧版本存档恢复';
+    } else if (backup) {
+      data = migrateSave(backup);
+      notice = '检测到存档异常，已从备份恢复';
+    }
+  }
+
+  let created = false;
+  if (!data) {
+    data = JSON.parse(JSON.stringify(DEFAULT_SAVE));
+    created = true;
+  }
+  // 迁移/恢复后立即落盘，之后只读写 race_save；旧 key 保留不删
+  if (!isSaveObject(main) || created || notice) writeMainSave(data);
+  return { data, notice };
+}
+
+const loadedSave = loadProgress();
 
 const ACTION_LABELS = [
   ['up', '加速'], ['down', '减速'], ['left', '左转'], ['right', '右转'],
@@ -71174,15 +71372,7 @@ const DEFAULT_BINDS = {
   p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', hand: 'KeyH', brake: 'KeyJ', reset: 'KeyK' },
   p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', hand: 'Digit1', brake: 'Digit2', reset: 'Digit3' },
 };
-const save = {
-  coins: store.get('coins', 1000),
-  ownedCars: store.get('ownedCars', []),
-  ownedItems: store.get('ownedItems', []),
-  campaign: store.get('campaign', { stars: {}, best: {}, unlocked: 1 }),
-  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, aiLevel: 4, aiBoost: 0, driveModes: {} }),
-  // 「我的地图」：内置只存 id，自绘/AI 生成存完整 def；long 为手动长途标签
-  myTracks: store.get('myTracks', []),
-};
+const save = withSaveDefaults(loadedSave.data);
 function normalizeSettings() {
   // 老存档没有 difficulty 字段，补默认值，避免读取出 undefined
   const d = Number(save.settings.difficulty);
@@ -71230,13 +71420,39 @@ function normalizeKeybinds() {
 normalizeKeybinds();
 
 function persist() {
-  store.set('coins', save.coins);
-  store.set('ownedCars', save.ownedCars);
-  store.set('ownedItems', save.ownedItems);
-  store.set('campaign', save.campaign);
-  store.set('settings', save.settings);
-  store.set('myTracks', save.myTracks);
+  // 先备份当前已落盘的主档，再写新档：新档写坏也能回到上一份
+  try {
+    const prevRaw = localStorage.getItem(SAVE_MAIN_KEY);
+    if (prevRaw) {
+      const prev = JSON.parse(prevRaw);
+      if (prev && typeof prev === 'object') {
+        localStorage.setItem(SAVE_BACKUP_KEY, JSON.stringify({ at: Date.now(), data: prev }));
+      }
+    }
+  } catch (e) { /* 备份失败不阻塞主档写入 */ }
+  writeMainSave({
+    version: SAVE_VERSION,
+    coins: save.coins,
+    ownedCars: save.ownedCars,
+    ownedItems: save.ownedItems,
+    campaign: save.campaign,
+    settings: save.settings,
+    myTracks: save.myTracks,
+  });
 }
+
+// 启动提示：迁移/恢复结果，以及"存储完全不可用"的明确告知
+if (!storageReady) {
+  setTimeout(() => toast('当前无法保存进度：浏览器已禁用本地存储', 5000), 1200);
+} else if (loadedSave.notice) {
+  setTimeout(() => toast(loadedSave.notice, 4200), 800);
+}
+
+// 兜底写入：切后台/关页面前落盘，覆盖"刚结算就刷新"的窗口（不在 beforeunload 做异步）
+window.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') persist();
+});
+window.addEventListener('pagehide', () => persist());
 
 // ---------------- 触控判定 ----------------
 // 纯触屏设备（手机/平板）显示虚拟按键；桌面可用 ?touch=1 强制预览。
@@ -74116,6 +74332,185 @@ document.getElementById('set-line').addEventListener('change', (e) => {
   if (guideMesh) guideMesh.visible = e.target.checked;
 });
 
+// ---------------- 存档导出 / 导入 ----------------
+// 导出内容 = 当前主档（与 race_save 同结构）→ JSON → base64；
+// 同时复制到剪贴板、填进文本框，并下载一份 .json，三种方式任选。
+function savePayload() {
+  return {
+    version: SAVE_VERSION,
+    coins: save.coins,
+    ownedCars: save.ownedCars,
+    ownedItems: save.ownedItems,
+    campaign: save.campaign,
+    settings: save.settings,
+    myTracks: save.myTracks,
+  };
+}
+
+function toBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+
+function fromBase64Utf8(b64) {
+  const bin = atob(String(b64).trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function fallbackCopy(el) {
+  try {
+    if (!el) return false;
+    el.focus();
+    el.select();
+    return document.execCommand('copy');
+  } catch (e) {
+    return false;
+  }
+}
+
+function exportSave() {
+  const payload = toBase64Utf8(JSON.stringify(savePayload()));
+  const codeEl = document.getElementById('save-code');
+  if (codeEl) codeEl.value = payload;
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const text = JSON.stringify({ type: 'race-save', version: SAVE_VERSION, exportedAt: Date.now(), payload }, null, 2);
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `race-save-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (e) { /* 下载失败时仍可从文本框复制 */ }
+  const done = (ok) => toast(ok
+    ? '存档已复制到剪贴板，并已下载 .json'
+    : '存档已下载 .json；剪贴板不可用，请从文本框手动复制', 3200);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(payload).then(() => done(true)).catch(() => done(fallbackCopy(codeEl)));
+  } else {
+    done(fallbackCopy(codeEl));
+  }
+}
+
+/** 解析文本框内容：支持纯 base64、导出的 .json 包装、或直接粘贴的原始 JSON */
+function parseSaveCode(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (t[0] === '{') {
+    const obj = JSON.parse(t);
+    if (obj && typeof obj.payload === 'string') return JSON.parse(fromBase64Utf8(obj.payload));
+    return obj;
+  }
+  return JSON.parse(fromBase64Utf8(t));
+}
+
+/** 导入并校验；只有全部校验通过才覆盖内存与磁盘，失败不破坏现有存档 */
+function importSaveFromText(text) {
+  let data;
+  try {
+    data = parseSaveCode(text);
+  } catch (e) {
+    toast('导入失败：存档字符串无法解析', 2600);
+    return false;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    toast('导入失败：存档格式不正确', 2600);
+    return false;
+  }
+  const v = Number(data.version);
+  if (!Number.isFinite(v)) {
+    toast('导入失败：缺少版本号', 2600);
+    return false;
+  }
+  if (v > SAVE_VERSION) {
+    toast('导入失败：存档来自更新版本的游戏', 2600);
+    return false;
+  }
+  const merged = migrateSave({ ...data });
+  const coins = Number(merged.coins);
+  if (!Number.isFinite(coins) || coins < 0) {
+    toast('导入失败：金币字段不正确', 2600);
+    return false;
+  }
+  if (!Array.isArray(merged.ownedCars) || !Array.isArray(merged.ownedItems)) {
+    toast('导入失败：车辆/套件字段不是数组', 2600);
+    return false;
+  }
+
+  // 过滤当前版本已不存在的 id，并告知用户丢了哪些
+  const carIds = new Set(CARS.map((c) => c.id));
+  const itemIds = new Set(SHOP_ITEMS.map((it) => it.id));
+  const dropped = [];
+  const cars = merged.ownedCars.filter((id) => {
+    if (carIds.has(id)) return true;
+    dropped.push(String(id));
+    return false;
+  });
+  const items = merged.ownedItems.filter((id) => {
+    if (itemIds.has(id)) return true;
+    dropped.push(String(id));
+    return false;
+  });
+
+  const camp = (merged.campaign && typeof merged.campaign === 'object' && !Array.isArray(merged.campaign))
+    ? merged.campaign : {};
+  const tracks = Array.isArray(merged.myTracks)
+    ? merged.myTracks.filter((t) => t && typeof t === 'object' && typeof t.key === 'string')
+    : [];
+
+  save.coins = Math.round(coins);
+  save.ownedCars = cars;
+  save.ownedItems = items;
+  save.campaign = {
+    stars: (camp.stars && typeof camp.stars === 'object' && !Array.isArray(camp.stars)) ? camp.stars : {},
+    best: (camp.best && typeof camp.best === 'object' && !Array.isArray(camp.best)) ? camp.best : {},
+    unlocked: Math.max(1, Math.min(30, Math.round(Number(camp.unlocked) || 1))),
+  };
+  save.settings = (merged.settings && typeof merged.settings === 'object' && !Array.isArray(merged.settings))
+    ? { ...DEFAULT_SETTINGS, ...merged.settings }
+    : { ...DEFAULT_SETTINGS };
+  save.myTracks = tracks;
+  normalizeSettings();
+  normalizeKeybinds();
+  persist();
+  updateCoins();
+  if (state.phase === 'shop') renderShop();
+  else if (state.phase === 'settings') renderKeys();
+  toast(dropped.length
+    ? `导入完成；已丢弃 ${dropped.length} 项不存在的数据：${dropped.slice(0, 5).join('、')}${dropped.length > 5 ? '…' : ''}`
+    : '存档导入成功', dropped.length ? 4200 : 2400);
+  return true;
+}
+
+document.getElementById('save-export').addEventListener('click', exportSave);
+document.getElementById('save-import').addEventListener('click', () => {
+  const codeEl = document.getElementById('save-code');
+  const text = codeEl ? codeEl.value.trim() : '';
+  if (text) {
+    importSaveFromText(text);
+    return;
+  }
+  const fileEl = document.getElementById('save-import-file');
+  if (fileEl) fileEl.click();
+});
+document.getElementById('save-import-file').addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = ''; // 允许重复选择同一个文件
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => importSaveFromText(String(reader.result || ''));
+  reader.onerror = () => toast('导入失败：无法读取文件', 2600);
+  reader.readAsText(file);
+});
+
 // ---------------- HUD 布局编辑 ----------------
 // 精简版：暂停 → 设置 → HUD 布局编辑，直接拖动组件，位置按视口百分比保存。
 const HUD_EDIT_TARGETS = [
@@ -74659,7 +75054,20 @@ if (new URLSearchParams(location.search).has('debug')) {
     get ghostPlayer() { return ghostPlayer; },
     ghostKey: () => ghostKey,
     updateGhost: () => updateGhost(),
+    // ---- 存档：调试摘要（版本、金币、已拥有数量、备份时间戳） ----
+    saveSummary: () => {
+      const backup = readJsonKey(SAVE_BACKUP_KEY);
+      return {
+        version: SAVE_VERSION,
+        coins: save.coins,
+        ownedCars: save.ownedCars.length,
+        ownedItems: save.ownedItems.length,
+        backupAt: backup && backup.at ? new Date(backup.at).toLocaleString('zh-CN') : null,
+        storageReady,
+      };
+    },
   };
+  console.log('[存档摘要]', window.__race.saveSummary());
 }
 
 return {  };
