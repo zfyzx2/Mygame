@@ -1,4 +1,4 @@
-import { EXTRA_CARS, PREMIUM_CARS } from './cars-extra.js?v=34';
+import { EXTRA_CARS, PREMIUM_CARS } from './cars-extra.js?v=35';
 
 /**
  * 车辆数据：五维（极速 / 转向 / 漂移 / 加速 / 稳定）等级统一为

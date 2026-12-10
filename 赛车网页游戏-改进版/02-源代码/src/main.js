@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=40';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=40';
-import { AIController } from './ai.js?v=40';
-import { CARS, radarSvg } from './cars.js?v=40';
-import { DriftEffects } from './skid.js?v=40';
-import { resolveTheme } from './scenery.js?v=40';
-import { TrackEditor } from './editor.js?v=40';
-import { generateTracks } from './generated.js?v=40';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=40';
-import { AudioEngine } from './audio.js?v=40';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=40';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=41';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=41';
+import { AIController } from './ai.js?v=41';
+import { CARS, radarSvg } from './cars.js?v=41';
+import { DriftEffects } from './skid.js?v=41';
+import { resolveTheme } from './scenery.js?v=41';
+import { TrackEditor } from './editor.js?v=41';
+import { generateTracks } from './generated.js?v=41';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=41';
+import { AudioEngine } from './audio.js?v=41';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=41';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -492,6 +492,10 @@ let ghostRecord = null;
 // 整场纪录：从起跑灯到冲线的完整轨迹，按赛道 + 圈数分开存
 let raceKey = null;
 let raceRecord = null;
+// 当前幽灵回放的时间基准：整场纪录用绝对时间，单圈纪录用圈内时间。
+// 不能只看 raceRecord 是否存在：中途刷新单圈纪录时幽灵已换成单圈录帧，
+// 若仍按绝对时间推进，第二圈起 t 会超出末帧，幽灵会直接消失。
+let ghostUseRace = false;
 const ghostRecorder = new GhostRecorder();
 const raceRecorder = new GhostRecorder();
 // 最佳轨迹辅助箭头（只画纪录路线，不画任何 AI/对手路线）
@@ -762,6 +766,7 @@ function buildTrack(def) {
   if (!ghostPlayer) {
     ghostPlayer = new GhostPlayer(scene, () => makeGhostMesh(player.spec));
   }
+  ghostUseRace = !!raceRecord;
   ghostPlayer.setRecord(raceRecord || ghostRecord);
   ghostPlayer.setEnabled(ghostEnabled());
   // 箭头只用单圈最快轨迹：整场纪录包含多圈，会叠出两条重叠路线
@@ -2577,6 +2582,7 @@ function trySaveGhost(lapTime, captured) {
   state.bestLap = rec.lapTime;
   state.newRecord = true;
   if (ghostPlayer) {
+    ghostUseRace = false; // 换成单圈录帧后必须改用圈内时间回放
     ghostPlayer.setRecord(rec);
     ghostPlayer.setEnabled(true);
   }
@@ -2616,7 +2622,7 @@ function updateGhost() {
     && !state.twoPlayer
     && state.phase === 'racing'
     && !player.finished;
-  const useRace = !!raceRecord;
+  const useRace = ghostUseRace && !!raceRecord;
   const t = useRace ? state.time : state.time - state.lapStartTime;
   ghostPlayer.setEnabled(on);
   ghostPlayer.update(t, on && (useRace || !!ghostRecord));
