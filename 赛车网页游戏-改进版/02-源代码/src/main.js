@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=34';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=34';
-import { AIController } from './ai.js?v=34';
-import { CARS, radarSvg } from './cars.js?v=34';
-import { DriftEffects } from './skid.js?v=34';
-import { resolveTheme } from './scenery.js?v=34';
-import { TrackEditor } from './editor.js?v=34';
-import { generateTracks } from './generated.js?v=34';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=34';
-import { AudioEngine } from './audio.js?v=34';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=34';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=38';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=38';
+import { AIController } from './ai.js?v=38';
+import { CARS, radarSvg } from './cars.js?v=38';
+import { DriftEffects } from './skid.js?v=38';
+import { resolveTheme } from './scenery.js?v=38';
+import { TrackEditor } from './editor.js?v=38';
+import { generateTracks } from './generated.js?v=38';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=38';
+import { AudioEngine } from './audio.js?v=38';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=38';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -31,9 +31,12 @@ const pauseEl = document.getElementById('pause');
 const selectEl = document.getElementById('select');
 const garageEl = document.getElementById('garage');
 const generatedEl = document.getElementById('generated');
+const myMapsEl = document.getElementById('mymaps');
 const editorEl = document.getElementById('editor');
 const trackListEl = document.getElementById('track-list');
 const genListEl = document.getElementById('gen-list');
+const myMapListEl = document.getElementById('mymap-list');
+const myMapCountEl = document.getElementById('mymap-count');
 const carListEl = document.getElementById('car-list');
 const carNameEl = document.getElementById('car-name');
 const carBrandEl = document.getElementById('car-brand');
@@ -147,12 +150,21 @@ const save = {
   ownedCars: store.get('ownedCars', []),
   ownedItems: store.get('ownedItems', []),
   campaign: store.get('campaign', { stars: {}, best: {}, unlocked: 1 }),
-  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, driveModes: {} }),
+  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, aiLevel: 4, aiBoost: 0, driveModes: {} }),
+  // 「我的地图」：内置只存 id，自绘/AI 生成存完整 def；long 为手动长途标签
+  myTracks: store.get('myTracks', []),
 };
 function normalizeSettings() {
   // 老存档没有 difficulty 字段，补默认值，避免读取出 undefined
   const d = Number(save.settings.difficulty);
-  save.settings.difficulty = (Number.isFinite(d) && d >= 1 && d <= 4) ? Math.round(d) : 2;
+  save.settings.difficulty = (Number.isFinite(d) && d >= 1 && d <= 7) ? Math.round(d) : 2;
+  // AI 对手实力与赛道难度独立，同样补默认值；8 为「7+ 极限」档
+  const ai = Number(save.settings.aiLevel);
+  save.settings.aiLevel = (Number.isFinite(ai) && ai >= 1 && ai <= 8) ? Math.round(ai) : 4;
+  // 7+ 极限档的玩家自定义额外加成（百分比）
+  const boost = Number(save.settings.aiBoost);
+  save.settings.aiBoost = (Number.isFinite(boost) && boost >= 0 && boost <= 100) ? Math.round(boost) : 0;
+  if (!Array.isArray(save.myTracks)) save.myTracks = [];
   // 跑法按车辆 id 保存；忽略旧存档中的非法值与已不存在的车辆。
   const storedModes = save.settings.driveModes;
   save.settings.driveModes = {};
@@ -194,6 +206,7 @@ function persist() {
   store.set('ownedItems', save.ownedItems);
   store.set('campaign', save.campaign);
   store.set('settings', save.settings);
+  store.set('myTracks', save.myTracks);
 }
 
 // ---------------- 触控判定 ----------------
@@ -692,7 +705,8 @@ function buildTrack(def) {
     // 对手按"与玩家同档"的性能带挑选。原来是无条件全表随机：38 台车极速
     // 235~420km/h，同一难度下有时遇到慢 150km/h 的车、有时遇到快 150km/h 的车，
     // 比赛强度完全不可控。难度越高，容许的性能差距越窄。
-    const band = [0.16, 0.11, 0.07, 0.04][state.difficulty - 1] ?? 0.1;
+    // 难度越高，容许的性能差距越窄（共 7 档，5~7 档继续收窄）
+    const band = [0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04][state.difficulty - 1] ?? 0.1;
     const pTop = playerSpec.topKmh || 300;
     const pool = [];
     CARS.forEach((c, i) => {
@@ -704,15 +718,58 @@ function buildTrack(def) {
       : (state.carIndex + 1) % CARS.length;
   }
 
+  // AI 对手实力：独立于赛道难度，1~7 档配速单调递增；
+  // 8 = 「7+ 极限」：把 AI 车辆性能整体拉到接近赛道极限，另加玩家自填的额外加成。
+  // 闯关模式配速固定 0.9（三星线由 AI 试跑得出），不受此选项影响。
+  const aiLevel = state.mode === 'campaign'
+    ? 4
+    : Math.max(1, Math.min(8, Math.round(Number(state.aiLevel) || 4)));
+  const aiBoost = state.mode === 'campaign'
+    ? 0
+    : Math.max(0, Math.min(100, Math.round(Number(state.aiBoost) || 0)));
+  const boostMul = 1 + aiBoost / 100;
+  // 天空（4 档）以上只增强 AI：赛道难度每高一档，对手车辆性能再提一档。
+  // 赛道几何保持不变，AI 对手实力下拉仍然独立生效。
+  const trackBoost = state.mode === 'campaign'
+    ? 0
+    : Math.max(0, Math.min(3, Math.round(Number(state.difficulty) || 2) - 4));
+
   const rivalBase = CARS[rivalIndex];
   player = new Car(track, playerSpec, true, driveModeFor(CARS[state.carIndex]));
-  rival = new Car(track, state.twoPlayer ? applyMods(rivalBase) : rivalBase, false,
-    state.twoPlayer ? driveModeFor(rivalBase) : 'drift');
+  // 7+ 极限只提升 AI 对手车辆，不修改物理常量，也不影响玩家车。
+  // 抓地 / 加速各 +50% 是实测甜点：再高会频繁蹭墙，反而更慢。
+  let rivalSpec = state.twoPlayer ? applyMods(rivalBase) : rivalBase;
+  if (!state.twoPlayer) {
+    let gripMul = 1, accelMul = 1, speedMul = 1;
+    if (trackBoost > 0) {
+      // 恒月/耀阳/星辰：每档 +6% 抓地与加速、+2% 极速
+      gripMul *= 1 + 0.06 * trackBoost;
+      accelMul *= 1 + 0.06 * trackBoost;
+      speedMul *= 1 + 0.02 * trackBoost;
+    }
+    if (aiLevel >= 8) {
+      gripMul *= 1.5 * boostMul;
+      accelMul *= 1.5 * boostMul;
+      speedMul *= 1.08 * boostMul;
+    }
+    if (gripMul !== 1 || accelMul !== 1 || speedMul !== 1) {
+      rivalSpec = {
+        ...rivalSpec,
+        grip: rivalSpec.grip * gripMul,
+        accel: rivalSpec.accel * accelMul,
+        maxSpeed: rivalSpec.maxSpeed * speedMul,
+      };
+    }
+  }
+  // AI 统一用抓地跑法：它本来就不会按手刹起漂，切到抓地后还能靠刹车充电、
+  // 在直道释放电量，不再让氮气条永远空着。
+  rival = new Car(track, rivalSpec, false,
+    state.twoPlayer ? driveModeFor(rivalBase) : 'grip');
   scene.add(player.mesh, rival.mesh);
-  // 难度配速：原表 {1:0.97 … 4:0.77} 是反的 —— "新手"匹配最快的 AI，
-  // "大师"反而最慢。改为随难度单调递增（1.0 为速度曲线上限，再高会顶不住弯道抓地力）。
-  const diffPace = { 1: 0.80, 2: 0.88, 3: 0.94, 4: 1.0 }[state.difficulty] || 0.88;
-  ai = new AIController(track, state.mode === 'campaign' ? 0.9 : diffPace);
+  const aiPace = aiLevel >= 8
+    ? 1.0
+    : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
+  ai = new AIController(track, state.mode === 'campaign' ? 0.9 : aiPace, aiLevel);
   player.reset(track.startS - 14, -4.2);
   rival.reset(track.startS - 14, 4.2);
 
@@ -935,7 +992,8 @@ const state = {
   twoPlayer: false,
   view: '3d', // 3d | 2d
   mode: 'free',
-  difficulty: 2, // free | campaign | duel
+  difficulty: 2, // 1~7 档赛道难度（自由赛选择）
+  aiLevel: 4, // 1~7 档 AI 对手实力，独立于赛道难度
   campaignLevel: 0,
   campaignTargets: null,
   campaignStars: 0,
@@ -967,7 +1025,7 @@ let camSnap = true;
 // ReferenceError，"重新生成赛道"按钮因此彻底失效。必须在任何读写之前声明。
 let genCache = null;
 
-const UI_PHASES = ['garage', 'select', 'generated', 'editor', 'settings', 'shop', 'campaign'];
+const UI_PHASES = ['garage', 'select', 'generated', 'mymaps', 'editor', 'settings', 'shop', 'campaign'];
 
 function togglePause() {
   if (state.phase === 'finished' || UI_PHASES.includes(state.phase)) return;
@@ -1662,8 +1720,10 @@ function buildTrackList() {
     trackListEl.dataset.entryBound = '1';
     const drawBtn = document.getElementById('entry-draw');
     const aiBtn = document.getElementById('entry-ai');
+    const myMapsBtn = document.getElementById('entry-mymaps');
     if (drawBtn) drawBtn.addEventListener('click', () => openEditor());
     if (aiBtn) aiBtn.addEventListener('click', () => openGenerated());
+    if (myMapsBtn) myMapsBtn.addEventListener('click', () => openMyMaps());
   }
 
   // 赛道卡序列：9 条赛道保持 3×3 网格，入口按钮已独立到列表上方
@@ -1676,6 +1736,7 @@ function buildTrackList() {
     card.className = 'track-card';
     card.type = 'button';
     const stars = '★'.repeat(def.difficulty) + '☆'.repeat(4 - def.difficulty);
+    const favOn = !!findMyTrack('builtin', def.id);
     card.innerHTML = `
       <div class="thumb">${sum.svg}</div>
       <div class="tinfo">
@@ -1690,9 +1751,14 @@ function buildTrackList() {
         </div>
         <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
       </div>
+      <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
       <div class="tkey">${i < 9 ? i + 1 : 0}</div>
     `;
     card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMyTrack(def, 'builtin', e.currentTarget);
+    });
     return card;
   });
 
@@ -1719,6 +1785,7 @@ function showTrackSelect() {
   selectEl.classList.remove('hidden');
   garageEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  myMapsEl.classList.add('hidden');
   editorOverlayClose();
   resultEl.classList.add('hidden');
   pauseEl.classList.add('hidden');
@@ -1739,12 +1806,18 @@ function renderGenerated(defs) {
     const card = document.createElement('button');
     card.className = 'gen-card';
     card.type = 'button';
+    const favOn = !!findMyTrack('generated', def.id);
     card.innerHTML = `
       <div class="thumb">${trackPreview(hardenDef(def, diff), 130, 84)}</div>
       <div class="gname">${def.name}</div>
       <div class="gsub">${def.subtitle}</div>
+      <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
     `;
     card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMyTrack(def, 'generated', e.currentTarget);
+    });
     genListEl.appendChild(card);
   });
 }
@@ -1783,6 +1856,162 @@ function openGenerated() {
   renderGenerated(genTracksList());
 }
 
+// ---------------- 我的地图（收藏 / 自绘） ----------------
+let myMapFilter = 'all';
+
+function myTrackKey(kind, id) { return kind + ':' + id; }
+
+/** 赛道来源：内置 / AI 生成 / 自绘 */
+function myTrackKind(def) {
+  if (!def || !def.id) return 'builtin';
+  if (/^custom-/.test(def.id)) return 'custom';
+  if (/^gen-/.test(def.id)) return 'generated';
+  return 'builtin';
+}
+
+function findMyTrack(kind, id) {
+  const key = myTrackKey(kind, id);
+  return save.myTracks.find((t) => t.key === key) || null;
+}
+
+/** 同名自绘赛道自动编号，避免「我的地图」里出现一排同名卡片 */
+function uniqueMyTrackName(base) {
+  const name = base || '自定义赛道';
+  let out = name;
+  let n = 1;
+  while (save.myTracks.some((t) => t.name === out)) out = `${name} ${++n}`;
+  return out;
+}
+
+/** 写入收藏：内置只存 id，自绘 / AI 生成存完整 def，重新生成后也不会丢 */
+function collectTrack(def, kind) {
+  if (!def || !def.id) return null;
+  const k = kind || myTrackKind(def);
+  const key = myTrackKey(k, def.id);
+  const exist = save.myTracks.find((t) => t.key === key);
+  if (exist) return exist;
+  if (k === 'custom') def.name = uniqueMyTrackName(def.name);
+  const entry = {
+    key,
+    kind: k,
+    id: def.id,
+    name: def.name || '未命名赛道',
+    def: k === 'builtin' ? null : JSON.parse(JSON.stringify(def)),
+    long: !!def.long,
+    addedAt: Date.now(),
+  };
+  save.myTracks.push(entry);
+  persist();
+  return entry;
+}
+
+function removeMyTrack(key) {
+  const i = save.myTracks.findIndex((t) => t.key === key);
+  if (i < 0) return;
+  save.myTracks.splice(i, 1);
+  persist();
+}
+
+/** 收藏项 → 可开赛的赛道定义；内置赛道按 id 从内置表里找回 */
+function resolveMyTrack(entry) {
+  if (!entry) return null;
+  if (entry.kind === 'builtin') {
+    const def = TRACK_DEFS.find((d) => d.id === entry.id);
+    return def ? { ...def, long: !!entry.long } : null;
+  }
+  return entry.def ? { ...entry.def, long: !!entry.long } : null;
+}
+
+/** 收藏星标：点击切换收藏状态，并即时更新按钮外观 */
+function toggleMyTrack(def, kind, btn) {
+  const k = kind || myTrackKind(def);
+  const exist = findMyTrack(k, def.id);
+  if (exist) removeMyTrack(exist.key);
+  else collectTrack(def, k);
+  const on = !!findMyTrack(k, def.id);
+  if (btn) {
+    btn.textContent = on ? '★' : '☆';
+    btn.classList.toggle('on', on);
+    btn.title = on ? '取消收藏' : '收藏到我的地图';
+  }
+  return on;
+}
+
+function setMyTrackLong(key, long) {
+  const t = save.myTracks.find((x) => x.key === key);
+  if (!t) return;
+  t.long = !!long;
+  persist();
+  renderMyTracks();
+}
+
+function renderMyTracks() {
+  if (!myMapListEl) return;
+  const diff = trackOption('opt-diff', 2);
+  const mode = driveModeFor(CARS[state.carIndex]);
+  const rows = save.myTracks
+    .map((entry) => ({ entry, def: resolveMyTrack(entry) }))
+    .filter((row) => !!row.def)
+    .filter(({ entry }) => (myMapFilter === 'all' ? true : myMapFilter === 'long' ? entry.long : !entry.long))
+    .sort((a, b) => (Number(b.entry.long) - Number(a.entry.long)) || (b.entry.addedAt - a.entry.addedAt));
+
+  if (myMapCountEl) myMapCountEl.textContent = `共 ${save.myTracks.length} 条`;
+  myMapListEl.innerHTML = '';
+  if (!rows.length) {
+    myMapListEl.innerHTML = '<div class="mymap-empty">还没有收藏的赛道<br>在赛道卡片左上角点 ☆ 收藏，或直接画一条赛道</div>';
+    return;
+  }
+
+  for (const { entry, def } of rows) {
+    const sum = trackSummary(hardenDef(def, diff));
+    const bestRec = getGhostRecord(ghostKeyForDef(def, mode));
+    const raceRec = getRaceRecord(raceKeyForDef(def, Math.max(1, def.laps || 2), mode));
+    const src = entry.kind === 'custom' ? '自绘' : entry.kind === 'generated' ? 'AI 生成' : '内置';
+    const meta = [
+      `${(sum.length / 1000).toFixed(2)} km`,
+      bestRec ? `最佳圈 ${fmt(bestRec.lapTime)}` : '',
+      raceRec ? `最佳场 ${fmt(raceRec.raceTime)}` : '',
+    ].filter(Boolean).join(' · ');
+    const card = document.createElement('div');
+    card.className = 'gen-card my-card';
+    card.innerHTML = `
+      <div class="my-thumb-wrap">
+        <div class="thumb">${sum.svg}</div>
+        <span class="my-badge${entry.long ? '' : ' short'}">${entry.long ? '长途' : '短途'}</span>
+      </div>
+      <div class="gname">${def.name}</div>
+      <div class="gsub">${src} · ${meta}</div>
+      <div class="my-tag-row">
+        <button class="my-tag" type="button">${entry.long ? '改为短途' : '设为长途'}</button>
+        <button class="my-del" type="button">删除</button>
+      </div>
+    `;
+    card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.my-tag').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMyTrackLong(entry.key, !entry.long);
+    });
+    card.querySelector('.my-del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeMyTrack(entry.key);
+      renderMyTracks();
+    });
+    myMapListEl.appendChild(card);
+  }
+}
+
+function openMyMaps() {
+  state.phase = 'mymaps';
+  selectEl.classList.add('hidden');
+  garageEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  editorOverlayClose();
+  resultEl.classList.add('hidden');
+  pauseEl.classList.add('hidden');
+  myMapsEl.classList.remove('hidden');
+  renderMyTracks();
+}
+
 // ---------------- 自绘赛道 ----------------
 const editor = new TrackEditor({
   overlay: editorEl,
@@ -1816,6 +2045,14 @@ function openEditor() {
   selectEl.classList.add('hidden');
   garageEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  // 绘制界面也提供 AI 对手实力：默认沿用选赛道页当前档位
+  const edAi = document.getElementById('ed-ai');
+  const optAi = document.getElementById('opt-ai');
+  if (edAi) edAi.value = String((optAi && optAi.value) || save.settings.aiLevel || 4);
+  const edBoost = document.getElementById('ed-ai-boost');
+  const optBoost = document.getElementById('opt-ai-boost');
+  if (edBoost) edBoost.value = String((optBoost && optBoost.value) || save.settings.aiBoost || 0);
+  syncAiBoostRows();
   syncEditorOpts();
   editor.open();
 }
@@ -1827,9 +2064,17 @@ function finishEditor() {
   const optGates = document.getElementById('opt-gates');
   if (optLaps) optLaps.value = String(editor.opts.laps);
   if (optGates) optGates.value = String(editor.opts.gates);
+  const edAi = document.getElementById('ed-ai');
+  const optAi = document.getElementById('opt-ai');
+  if (edAi && optAi) optAi.value = edAi.value;
+  const edBoost = document.getElementById('ed-ai-boost');
+  const optBoost = document.getElementById('opt-ai-boost');
+  if (edBoost && optBoost) optBoost.value = edBoost.value;
   const def = editor.finish();
   if (!def) return;
   editor.close();
+  // 自绘赛道完成后自动进入「我的地图」，刷新/换图都不会丢
+  collectTrack(def, 'custom');
   chooseTrack(def);
 }
 
@@ -2065,6 +2310,7 @@ function chooseTrack(def) {
   garageEl.classList.add('hidden');
   selectEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  myMapsEl.classList.add('hidden');
   editor.close();
 
   state.mode = 'free';
@@ -2094,7 +2340,18 @@ function chooseTrack(def) {
     ? null
     : Math.max(0, Math.min(5, Number(gateEl.value) || 0));
   const inheritGates = gateChoice === null && Array.isArray(def.gateFractions) && def.gateFractions.length > 0;
-  state.difficulty = Math.max(1, Math.min(4, trackOption('opt-diff', 2) || 2));
+  state.difficulty = Math.max(1, Math.min(7, trackOption('opt-diff', 2) || 2));
+  // AI 对手实力与赛道难度相互独立，自绘 / AI 生成 / 内置赛道都读同一档
+  state.aiLevel = Math.max(1, Math.min(8, trackOption('opt-ai', save.settings.aiLevel || 4) || 4));
+  // 7+ 极限档的额外加成：玩家在输入框里自己填百分比
+  const boostEl = document.getElementById('opt-ai-boost');
+  state.aiBoost = Math.max(0, Math.min(100,
+    Math.round(Number(boostEl ? boostEl.value : save.settings.aiBoost) || 0)));
+  if (save.settings.aiLevel !== state.aiLevel || save.settings.aiBoost !== state.aiBoost) {
+    save.settings.aiLevel = state.aiLevel;
+    save.settings.aiBoost = state.aiBoost;
+    persist();
+  }
   def = {
     ...def,
     difficulty: state.difficulty,
@@ -2330,7 +2587,7 @@ function checkProgress() {
 }
 
 /**
- * 保存最佳圈幽灵。仅自由练习、闭环内置赛道、单人、检查点齐全时生效；
+ * 保存最佳圈幽灵。仅自由练习、闭环赛道（内置 / AI 生成 / 自绘）、单人、检查点齐全时生效；
  * 多圈赛首圈起步多跑 14m，不作为纪录（1 圈赛除外）。
  */
 function trySaveGhost(lapTime, captured) {
@@ -2362,7 +2619,7 @@ function trySaveGhost(lapTime, captured) {
   toast('新纪录！幽灵车已更新', 1800);
 }
 
-/** 保存整场最佳纪录（自由练习、单人、闭环内置赛道） */
+/** 保存整场最佳纪录（自由练习、单人、闭环赛道：内置 / AI 生成 / 自绘） */
 function trySaveRaceGhost(raced) {
   if (!raced || !raceKey || !track || !track.closed) return;
   if (state.mode !== 'free' || state.twoPlayer) return;
@@ -2760,14 +3017,48 @@ function on(id, evt, fn) {
 
 on('opt-diff', 'change', () => {
   // 难度写进存档：否则刷新页面又回到「普通」，玩家会以为选择没生效
-  save.settings.difficulty = Math.max(1, Math.min(4, Number(document.getElementById('opt-diff').value) || 2));
+  save.settings.difficulty = Math.max(1, Math.min(7, Number(document.getElementById('opt-diff').value) || 2));
   persist();
   if (state.phase === 'select') buildTrackList();
   else if (state.phase === 'generated') {
     // 之前这里有 genCache 未定义/未初始化的分支，改难度会直接崩；统一在此重建
     genCache = genTracksList();
     renderGenerated(genCache);
+  } else if (state.phase === 'mymaps') {
+    renderMyTracks();
   }
+});
+/** 只有 7+ 极限档才显示「额外加成」输入框 */
+function syncAiBoostRows() {
+  const optAi = document.getElementById('opt-ai');
+  const row = document.getElementById('opt-ai-boost-row');
+  if (optAi && row) row.classList.toggle('hidden', optAi.value !== '8');
+  const edAi = document.getElementById('ed-ai');
+  const edRow = document.getElementById('ed-ai-boost-row');
+  if (edAi && edRow) edRow.classList.toggle('hidden', edAi.value !== '8');
+}
+
+on('opt-ai', 'change', () => {
+  // AI 对手实力独立存档，自绘 / AI 生成 / 内置赛道通用；8 为 7+ 极限档
+  save.settings.aiLevel = Math.max(1, Math.min(8, Number(document.getElementById('opt-ai').value) || 4));
+  syncAiBoostRows();
+  persist();
+});
+on('opt-ai-boost', 'change', () => {
+  // 玩家自填的额外加成：按百分比提升 AI 车辆性能
+  const el = document.getElementById('opt-ai-boost');
+  const v = Math.max(0, Math.min(100, Math.round(Number(el.value) || 0)));
+  el.value = String(v);
+  save.settings.aiBoost = v;
+  persist();
+});
+on('mymap-back', 'click', showTrackSelect);
+document.querySelectorAll('.mymap-filter').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    myMapFilter = btn.dataset.filter || 'all';
+    document.querySelectorAll('.mymap-filter').forEach((b) => b.classList.toggle('active', b === btn));
+    renderMyTracks();
+  });
 });
 on('opt-laps', 'change', () => {
   if (state.phase === 'select') buildTrackList();
@@ -2778,6 +3069,24 @@ document.getElementById('editor-cancel').addEventListener('click', showTrackSele
 document.getElementById('editor-done').addEventListener('click', finishEditor);
 ['ed-closed', 'ed-laps', 'ed-gates'].forEach((id) => {
   on(id, 'change', syncEditorOpts);
+});
+on('ed-ai', 'change', () => {
+  // 绘制界面选的 AI 实力同步回选赛道页与存档，开赛时 chooseTrack 读同一份
+  const v = Math.max(1, Math.min(8, Number(document.getElementById('ed-ai').value) || 4));
+  save.settings.aiLevel = v;
+  const optAi = document.getElementById('opt-ai');
+  if (optAi) optAi.value = String(v);
+  syncAiBoostRows();
+  persist();
+});
+on('ed-ai-boost', 'change', () => {
+  const ed = document.getElementById('ed-ai-boost');
+  const v = Math.max(0, Math.min(100, Math.round(Number(ed.value) || 0)));
+  ed.value = String(v);
+  save.settings.aiBoost = v;
+  const opt = document.getElementById('opt-ai-boost');
+  if (opt) opt.value = String(v);
+  persist();
 });
 resBtn.addEventListener('click', restart);
 resChange.addEventListener('click', () => {
@@ -2836,22 +3145,35 @@ let hudEditOn = false;
 let hudDrag = null;
 
 function hudLayoutData() {
-  return store.get('hudLayout', {}) || {};
+  const raw = store.get('hudLayout', {}) || {};
+  // 新格式以选择器为键：组件顺序调整后布局不会错位。
+  // 老格式按数组下标保存，这里读到后顺手迁移一次。
+  const out = {};
+  let hasLegacy = false;
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    if (Array.isArray(raw[sel])) {
+      out[sel] = raw[sel];
+    } else if (Array.isArray(raw[i])) {
+      out[sel] = raw[i];
+      hasLegacy = true;
+    }
+  });
+  if (hasLegacy) store.set('hudLayout', out);
+  return out;
 }
 
 function applyHudLayout() {
-  const lay = hudLayoutData();
-  HUD_EDIT_TARGETS.forEach((sel, i) => {
+  HUD_EDIT_TARGETS.forEach((sel) => {
     const el = document.querySelector(sel);
     if (!el) return;
-    const e = hudEntry(i);
+    const e = hudEntry(sel);
     el.style.transform = hudTransform(e[0], e[1], e[2]);
   });
 }
 
 /** 单条布局：[水平 vw, 垂直 vh, 缩放]；老数据只有前两项时缩放默认 1 */
-function hudEntry(i) {
-  const p = hudLayoutData()[i];
+function hudEntry(sel) {
+  const p = hudLayoutData()[sel];
   if (!Array.isArray(p)) return [0, 0, 1];
   return [p[0] || 0, p[1] || 0, Number.isFinite(p[2]) ? p[2] : 1];
 }
@@ -2861,11 +3183,25 @@ function hudTransform(x, y, s) {
 }
 
 let hudSelected = -1;
+// 进入编辑时的布局快照，供“撤销”恢复到本次编辑前
+let hudEditBackup = null;
 
 function hudScaleLabel() {
   const el = document.getElementById('hud-edit-scale');
   if (!el) return;
-  el.textContent = hudSelected >= 0 ? Math.round(hudEntry(hudSelected)[2] * 100) + '%' : '—';
+  el.textContent = hudSelected >= 0
+    ? Math.round(hudEntry(HUD_EDIT_TARGETS[hudSelected])[2] * 100) + '%'
+    : '—';
+}
+
+/** 选中一个 HUD 组件：高亮描边 + 更新缩放读数 */
+function selectHudTarget(i) {
+  hudSelected = i;
+  HUD_EDIT_TARGETS.forEach((sel, idx) => {
+    const el = document.querySelector(sel);
+    if (el) el.classList.toggle('hud-edit-sel', idx === i);
+  });
+  hudScaleLabel();
 }
 
 function adjustHudScale(delta) {
@@ -2873,12 +3209,13 @@ function adjustHudScale(delta) {
     toast('先点选一个 HUD 组件', 1200);
     return;
   }
-  const e = hudEntry(hudSelected);
+  const sel = HUD_EDIT_TARGETS[hudSelected];
+  const e = hudEntry(sel);
   const s = Math.max(0.5, Math.min(2, Math.round((e[2] + delta) * 10) / 10));
   const lay = hudLayoutData();
-  lay[hudSelected] = [e[0], e[1], s];
+  lay[sel] = [e[0], e[1], s];
   store.set('hudLayout', lay);
-  const el = document.querySelector(HUD_EDIT_TARGETS[hudSelected]);
+  const el = document.querySelector(sel);
   if (el) el.style.transform = hudTransform(e[0], e[1], s);
   hudScaleLabel();
 }
@@ -2887,9 +3224,13 @@ function onHudDragStart(e) {
   if (!hudEditOn) return;
   const el = e.currentTarget;
   const i = Number(el.dataset.hudDrag);
-  hudSelected = i;
-  hudScaleLabel();
-  hudDrag = { el, i, base: hudEntry(i), sx: e.clientX, sy: e.clientY, x: 0, y: 0 };
+  selectHudTarget(i);
+  const sel = HUD_EDIT_TARGETS[i];
+  // 初始坐标必须取当前存档值：只点击不拖动时，松开会把坐标原样写回
+  const base = hudEntry(sel);
+  // 记录拖动前的实际矩形，用于边界限制
+  const rect = el.getBoundingClientRect();
+  hudDrag = { el, sel, base, rect, sx: e.clientX, sy: e.clientY, x: base[0], y: base[1] };
   el.setPointerCapture?.(e.pointerId);
   el.addEventListener('pointermove', onHudDragMove);
   el.addEventListener('pointerup', onHudDragEnd);
@@ -2900,18 +3241,23 @@ function onHudDragStart(e) {
 
 function onHudDragMove(e) {
   if (!hudDrag) return;
-  const dx = (e.clientX - hudDrag.sx) / window.innerWidth * 100;
-  const dy = (e.clientY - hudDrag.sy) / window.innerHeight * 100;
-  hudDrag.x = hudDrag.base[0] + dx;
-  hudDrag.y = hudDrag.base[1] + dy;
+  // 边界限制：组件整体留在视口内（留 6px 余量），避免拖出屏幕后找不回来
+  const margin = 6;
+  const r = hudDrag.rect;
+  let dx = e.clientX - hudDrag.sx;
+  let dy = e.clientY - hudDrag.sy;
+  dx = Math.max(Math.min(dx, window.innerWidth - margin - r.right), margin - r.left);
+  dy = Math.max(Math.min(dy, window.innerHeight - margin - r.bottom), margin - r.top);
+  hudDrag.x = hudDrag.base[0] + dx / window.innerWidth * 100;
+  hudDrag.y = hudDrag.base[1] + dy / window.innerHeight * 100;
   hudDrag.el.style.transform = hudTransform(hudDrag.x, hudDrag.y, hudDrag.base[2]);
 }
 
 function onHudDragEnd() {
   if (!hudDrag) return;
-  const { el, i, x, y, base } = hudDrag;
+  const { el, sel, x, y, base } = hudDrag;
   const lay = hudLayoutData();
-  lay[i] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
+  lay[sel] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
   store.set('hudLayout', lay);
   el.removeEventListener('pointermove', onHudDragMove);
   el.removeEventListener('pointerup', onHudDragEnd);
@@ -2930,8 +3276,8 @@ function startHudEdit() {
   }
   document.body.classList.add('hud-editing', 'hud-preview-on');
   document.getElementById('hud-edit-bar').classList.remove('hidden');
-  hudSelected = -1;
-  hudScaleLabel();
+  hudEditBackup = JSON.stringify(hudLayoutData());
+  selectHudTarget(-1);
   HUD_EDIT_TARGETS.forEach((sel, i) => {
     const el = document.querySelector(sel);
     if (!el) return;
@@ -2948,8 +3294,11 @@ function stopHudEdit() {
   document.getElementById('hud-edit-bar').classList.add('hidden');
   HUD_EDIT_TARGETS.forEach((sel) => {
     const el = document.querySelector(sel);
-    if (el) el.removeEventListener('pointerdown', onHudDragStart);
+    if (!el) return;
+    el.removeEventListener('pointerdown', onHudDragStart);
+    el.classList.remove('hud-edit-sel');
   });
+  hudEditBackup = null;
   const pauseEl = document.getElementById('pause');
   if (pauseEl && pauseEl.dataset.hudReopen === '1') {
     delete pauseEl.dataset.hudReopen;
@@ -2961,13 +3310,19 @@ document.getElementById('settings-hud').addEventListener('click', () => {
   closeSettings();
   startHudEdit();
 });
-document.getElementById('hud-edit-save').addEventListener('click', () => {
+document.getElementById('hud-edit-cancel').addEventListener('click', () => {
+  // 撤销本次编辑期间的所有改动，恢复到进入编辑前的布局
+  if (hudEditBackup !== null) {
+    store.set('hudLayout', JSON.parse(hudEditBackup));
+    applyHudLayout();
+  }
   stopHudEdit();
-  toast('HUD 布局已保存', 1200);
+  toast('已撤销本次调整', 1200);
 });
 document.getElementById('hud-edit-reset').addEventListener('click', () => {
   store.set('hudLayout', {});
   applyHudLayout();
+  hudScaleLabel();
   toast('HUD 布局已重置', 1200);
 });
 document.getElementById('hud-edit-exit').addEventListener('click', stopHudEdit);
@@ -3268,10 +3623,15 @@ buildTrack(TRACK_DEFS[0]);
 showGarage();
 updateCoins();
 
-// 启动时恢复上次选择的难度
+// 启动时恢复上次选择的赛道难度与 AI 对手实力
 {
   const sel = document.getElementById('opt-diff');
   if (sel) sel.value = String(save.settings.difficulty);
+  const aiSel = document.getElementById('opt-ai');
+  if (aiSel) aiSel.value = String(save.settings.aiLevel);
+  const boostEl = document.getElementById('opt-ai-boost');
+  if (boostEl) boostEl.value = String(save.settings.aiBoost || 0);
+  syncAiBoostRows();
 }
 
 tick();
@@ -3283,6 +3643,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     get state() { return state; },
     get player() { return player; },
     get rival() { return rival; },
+    get ai() { return ai; },
     get track() { return track; },
     get paused() { return paused; },
     // 供自动化测试在页面内直接驱动物理与切换赛道，不依赖渲染帧

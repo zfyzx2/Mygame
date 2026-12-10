@@ -3,7 +3,8 @@ import { buildCarModel } from './car.js';
 
 // ---------------- 虚拟车（最佳圈幽灵） ----------------
 // 只记录"单圈"轨迹：t（圈内秒数）, x, z, y, heading, pitch。
-// 存储按赛道 key 分条保存，内置赛道用 id，生成/自绘赛道不参与（id 不稳定）。
+// 存储按赛道 key 分条保存：内置、AI 生成、自绘赛道都用 def.id。
+// 自绘赛道在完成后会存入「我的地图」，id 随之固定；生成赛道 id 含随机种子，同样稳定。
 
 const STORE_KEY = 'race_ghostRecords';
 const VERSION = 1;
@@ -40,10 +41,9 @@ function writeStore() {
   }
 }
 
-/** 内置赛道返回稳定 key；生成/自绘赛道返回 null（本期不支持）。漂移/抓地分开存 */
+/** 所有赛道都按 def.id 返回稳定 key；漂移/抓地分开存 */
 export function ghostKeyForDef(def, mode) {
   if (!def || !def.id) return null;
-  if (/^(gen-|custom-)/.test(def.id)) return null;
   return 'builtin:' + def.id + (mode === 'grip' ? '|grip' : '|drift');
 }
 
@@ -67,7 +67,6 @@ export function saveGhostRecord(key, record) {
 /** 整场比赛（多圈连跑）的 key：圈数与玩法都不同则不能互相回放 */
 export function raceKeyForDef(def, laps, mode) {
   if (!def || !def.id) return null;
-  if (/^(gen-|custom-)/.test(def.id)) return null;
   return 'race:' + def.id + ':laps' + (laps || def.laps || 1) + (mode === 'grip' ? '|grip' : '|drift');
 }
 

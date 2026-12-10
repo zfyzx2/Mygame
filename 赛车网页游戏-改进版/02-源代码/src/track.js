@@ -500,9 +500,10 @@ export function measureTrack(def) {
 // ---------------- 难度改造 ----------------
 // 难度不再用绝对宽度覆盖（那会让 9 条赛道在同一难度下一样宽、失去个性），
 // 改为以每条赛道自己的 baseWidth 为基准缩放：宽赛道依然宽，窄赛道依然窄。
-const WIDTH_SCALE = [1.2, 1.0, 0.88, 0.78];
-const DIFF_BUMPS = [0, 1, 2, 3];
-const DIFF_SMOOTH = [1, 0.55, 0.28, 0.14];
+// 难度改造：1~4 档沿用原表，5~7 档继续收窄、加发夹、减小平滑
+const WIDTH_SCALE = [1.2, 1.0, 0.88, 0.78, 0.7, 0.64, 0.58];
+const DIFF_BUMPS = [0, 1, 2, 3, 4, 5, 6];
+const DIFF_SMOOTH = [1, 0.55, 0.28, 0.14, 0.1, 0.075, 0.055];
 
 function pointSegDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax;
@@ -590,7 +591,7 @@ function addHairpins(points, count, halfWidth) {
  * 返回新的 def，不修改原对象。
  */
 export function hardenDef(def, difficulty) {
-  const diff = Math.max(1, Math.min(4, Math.round(Number(difficulty) || def.difficulty || 2)));
+  const diff = Math.max(1, Math.min(7, Math.round(Number(difficulty) || def.difficulty || 2)));
   const width = Math.max(14, Math.min(34, Math.round((def.baseWidth || def.width || 20) * WIDTH_SCALE[diff - 1])));
   const closed = def.closed !== false;
   // noHairpins：自身上跨的赛道（8 字）不能被插入发夹，否则交叉拓扑会被打乱
@@ -725,7 +726,7 @@ export class Track {
   constructor(def) {
     this.def = def;
     this.closed = def.closed !== false;
-    this.difficulty = Math.max(1, Math.min(4, Math.round(def.difficulty || 2)));
+    this.difficulty = Math.max(1, Math.min(7, Math.round(def.difficulty || 2)));
     this.width = Math.max(14, Math.min(48, def.width || 20));
     this.halfWidth = this.width / 2;
     this.gateFractions = def.gateFractions || [0.25, 0.5, 0.75];
@@ -759,6 +760,10 @@ export class Track {
     // AI 于是"物理上没抓地"，高速弯必然打滑。这里按沙带宽度反推可用内侧空间。
     this._lineInset = Math.max(0.8, Math.min(5.5, this.halfWidth - this.sandWidth - 1.6));
 
+    // AI 计算强度 4 档：难度 1~2 低、3~4 中、5~6 高、7 最高。
+    // 只影响最优行车线的迭代次数与采样精度，不改车辆物理，也不新增设置项。
+    this.computeTier = Math.min(4, Math.ceil(this.difficulty / 2));
+
     // 场景主题：必须在 halfWidth 最终确定之后解析——宽弯加宽会改宽度，
     // 场景摆放要按最终路幅留净距。
     this.theme = resolveTheme(def);
@@ -784,8 +789,9 @@ export class Track {
     this.group.add(this.overhead);
     this.gates = [];
     this._build();
-    this._buildSpeedProfile();
+    // 先算行车线，速度曲线改为按行车线真实曲率生成，弯速与走线一致
     this._buildRacingLine();
+    this._buildSpeedProfile();
   }
 
   // ---------- 路径 ----------
@@ -1200,55 +1206,175 @@ export class Track {
     return this.racingLine[this.indexAt(s)];
   }
 
-  // ---------- AI 数据 ----------
-  _buildSpeedProfile() {
-    const n = this.count;
-    const VMAX = 100;      // 参考上限（具体车辆由 AI 按自身极速/抓地修正）
-    const GRIP = 18;       // 参考抓地力
-    const DECEL = 26;
-    const lineInset = this._lineInset;
-    const prof = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const k = Math.abs(this.samples[i].k);
-      let v = VMAX;
-      if (k > 1e-5) {
-        const radius = 1 / k;
-        // 内线半径更小，按实际走线给一个保守上限
-        const effRadius = Math.max(10, radius - lineInset);
-        v = Math.min(VMAX, Math.sqrt(GRIP * effRadius));
-      }
-      prof[i] = v;
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      for (let i = n - 1; i >= 0; i--) {
-        const next = prof[(i + 1) % n];
-        const allowed = Math.sqrt(next * next + 2 * DECEL * this.step);
-        if (allowed < prof[i]) prof[i] = allowed;
-      }
-    }
-    this.speedProfile = prof;
+  /**
+   * 指定里程处允许的横向偏移范围（已避开弯内沙带与外侧路缘）。
+   * AI 换线时用它夹取偏移，防止为了「换路线」压进沙地。
+   */
+  lineRangeAt(s) {
+    const i = this.indexAt(s);
+    if (!this._lineLo || !this._lineHi) return { lo: -this.halfWidth + 2, hi: this.halfWidth - 2 };
+    return { lo: this._lineLo[i], hi: this._lineHi[i] };
   }
 
-  _buildRacingLine() {
+  // ---------- AI 数据 ----------
+  /**
+   * 参考行车线的横向可用范围：
+   * - 弯道内侧要避开沙带（沙地会大幅降低抓地），上限为 _lineInset；
+   * - 外侧是正常路面，留 2.4m 安全边距，宽赛道再封顶 16m，避免贴墙走线。
+   * 沙带只铺在 |k| ≥ sandCurv 的弯内，因此同一段直道两侧都可用。
+   */
+  _lineLimits() {
     const n = this.count;
-    const inner = this._lineInset;
-    let arr = new Float32Array(n);
+    const inside = this._lineInset;
+    const outer = Math.max(inside, Math.min(this.halfWidth - 2.4, 16));
+    const lo = new Float32Array(n);
+    const hi = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const k = this.samples[i].k;
-      // 弯道内侧：右弯（k>0）内侧为 +offset，左弯（k<0）内侧为 -offset
-      arr[i] = Math.abs(k) < 1e-5 ? 0 : Math.sign(k) * inner;
+      lo[i] = -outer;
+      hi[i] = outer;
+      if (Math.abs(k) >= this.sandCurv) {
+        // 右弯（k>0）内侧为 +offset，左弯内侧为 -offset
+        if (k > 0) hi[i] = Math.min(hi[i], inside);
+        else lo[i] = Math.max(lo[i], -inside);
+      }
+    }
+    return { lo, hi };
+  }
+
+  /**
+   * 最优行车线：最小曲率松弛。
+   * 弯心处贴向内侧可用极限，直道回中，再被相邻点反复拉向弦中点，
+   * 把弯道曲率摊到更长的过渡段上，形成比「固定内线 + 大半径模糊」更圆顺的走线。
+   * 迭代次数由 computeTier 决定，低难度少算、最高难度收敛更充分。
+   */
+  _buildRacingLine() {
+    const n = this.count;
+    const { lo, hi } = this._lineLimits();
+    // 缓存一份横向可用范围，供 AI 换线 / 外部自动驾驶查询，避免重复计算
+    this._lineLo = lo;
+    this._lineHi = hi;
+    const idx = (i) => (this.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+
+    // 初值：弯道贴内侧极限，直道居中；先大半径模糊一次，
+    // 保证最低计算档位也有足够长的平滑过渡，不会在弯口突然折向。
+    let off = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = this.samples[i].k;
+      const seed = Math.abs(k) >= this.sandCurv ? Math.sign(k) * this._lineInset : 0;
+      off[i] = Math.max(lo[i], Math.min(hi[i], seed));
     }
     const blur = (src, radius) => {
       const out = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         let sum = 0;
-        for (let j = -radius; j <= radius; j++) sum += src[(i + j + n) % n];
+        for (let j = -radius; j <= radius; j++) sum += src[idx(i + j)];
         out[i] = sum / (radius * 2 + 1);
       }
       return out;
     };
-    arr = blur(blur(arr, 22), 22);
+    off = blur(blur(off, 22), 22);
+
+    const qx = new Float32Array(n);
+    const qz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = this.samples[i];
+      qx[i] = p.x + p.nx * off[i];
+      qz[i] = p.z + p.nz * off[i];
+    }
+    const iters = [40, 90, 160, 260][this.computeTier - 1];
+    const damp = 0.45;
+    for (let it = 0; it < iters; it++) {
+      // 前后交替扫描，避免单向更新把整条线往一侧推
+      const forward = (it & 1) === 0;
+      for (let step = 0; step < n; step++) {
+        const i = forward ? step : n - 1 - step;
+        const p = this.samples[i];
+        const a = idx(i - 1);
+        const b = idx(i + 1);
+        const mx = (qx[a] + qx[b]) * 0.5;
+        const mz = (qz[a] + qz[b]) * 0.5;
+        const target = (mx - p.x) * p.nx + (mz - p.z) * p.nz;
+        let o = off[i] + (target - off[i]) * damp;
+        if (o < lo[i]) o = lo[i];
+        else if (o > hi[i]) o = hi[i];
+        off[i] = o;
+        qx[i] = p.x + p.nx * o;
+        qz[i] = p.z + p.nz * o;
+      }
+    }
+
+    // 轻微平滑，抹掉采样级锯齿；平滑后再夹一次边界
+    const blurR = this.computeTier >= 3 ? 2 : 3;
+    let arr = off;
+    for (let pass = 0; pass < 2; pass++) {
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = -blurR; j <= blurR; j++) sum += arr[idx(i + j)];
+        const o = sum / (blurR * 2 + 1);
+        out[i] = Math.max(lo[i], Math.min(hi[i], o));
+      }
+      arr = out;
+    }
     this.racingLine = arr;
+  }
+
+  /** 行车线自身的曲率，用于生成与走线匹配的弯速上限 */
+  _lineCurvature() {
+    const n = this.count;
+    const line = this.racingLine;
+    const idx = (i) => (this.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+    const px = new Float32Array(n);
+    const pz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = this.samples[i];
+      px[i] = p.x + p.nx * line[i];
+      pz[i] = p.z + p.nz * line[i];
+    }
+    const head = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = idx(i - 1);
+      const b = idx(i + 1);
+      head[i] = Math.atan2(pz[b] - pz[a], px[b] - px[a]);
+    }
+    const raw = new Float32Array(n);
+    for (let i = 0; i < n; i++) raw[i] = wrapAngle(head[idx(i + 1)] - head[idx(i - 1)]) / (2 * this.step);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = -3; j <= 3; j++) sum += raw[idx(i + j)];
+      out[i] = sum / 7;
+    }
+    return out;
+  }
+
+  _buildSpeedProfile() {
+    const n = this.count;
+    const VMAX = 100;      // 参考上限（具体车辆由 AI 按自身极速/抓地修正）
+    const GRIP = 18;       // 参考抓地力
+    const DECEL = 26;
+    const lineK = this._lineCurvature();
+    this.lineCurvature = lineK;
+    const prof = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = Math.abs(lineK[i]);
+      let v = VMAX;
+      if (k > 1e-5) {
+        // 行车线曲率就是实际过弯半径；下限 10m 过滤采样噪声
+        const radius = Math.max(10, 1 / k);
+        v = Math.min(VMAX, Math.sqrt(GRIP * radius));
+      }
+      prof[i] = v;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = n - 1; i >= 0; i--) {
+        const next = prof[this.closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+        const allowed = Math.sqrt(next * next + 2 * DECEL * this.step);
+        if (allowed < prof[i]) prof[i] = allowed;
+      }
+    }
+    this.speedProfile = prof;
   }
 
   // ---------- 渲染 ----------
