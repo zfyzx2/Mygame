@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=33';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=34';
 
 /**
  * 赛道定义：控制点构成闭合样条，运行时生成路面 / 路肩 / 围墙 / 检查点。

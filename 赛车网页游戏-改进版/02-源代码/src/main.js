@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=39';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=39';
-import { AIController } from './ai.js?v=39';
-import { CARS, radarSvg } from './cars.js?v=39';
-import { DriftEffects } from './skid.js?v=39';
-import { resolveTheme } from './scenery.js?v=39';
-import { TrackEditor } from './editor.js?v=39';
-import { generateTracks } from './generated.js?v=39';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=39';
-import { AudioEngine } from './audio.js?v=39';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=39';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=40';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=40';
+import { AIController } from './ai.js?v=40';
+import { CARS, radarSvg } from './cars.js?v=40';
+import { DriftEffects } from './skid.js?v=40';
+import { resolveTheme } from './scenery.js?v=40';
+import { TrackEditor } from './editor.js?v=40';
+import { generateTracks } from './generated.js?v=40';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=40';
+import { AudioEngine } from './audio.js?v=40';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=40';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
