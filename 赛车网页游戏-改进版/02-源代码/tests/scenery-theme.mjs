@@ -9,7 +9,7 @@
  *   T4 所有道具都在围墙外、不压任何路段、坐标有限
  *   T5 每套主题 draw call ≤ 12、三角面 ≤ 60k
  *   T6 相比旧的"每 46m 两个盒子"确实下降
- *   T7 2D 俯视隐藏跨越赛道的空中结构
+ *   T7 空中结构在 3D 视角下保持可见
  *   T8 天空/雾按主题生效且与调色板一致
  *   T9 反复切主题不泄漏几何
  *   T10 无 NaN 顶点、无静默降级
@@ -142,13 +142,8 @@ const SUITE = String.raw`
     rec.badProps = bad;
     rec.nonFinite = nonFinite;
 
-    // 2D 视角
-    R.setView('2d');
-    const airHidden = !!(s.air && s.air.visible === false);
-    R.setView('3d');
-    const airShown = !!(s.air && s.air.visible === true);
-    rec.airHidden2d = airHidden;
-    rec.airShown3d = airShown;
+    // 空中结构在 3D 视角下必须可见（2D 俯视已移除）
+    rec.airShown = !!(s.air && s.air.visible);
 
     // 确定性：同一条赛道再建一次
     R.buildTrack(def);
@@ -266,9 +261,9 @@ try {
         Math.min(...r.builds.map((b) => b.oldMeshes)) + '~' + Math.max(...r.builds.map((b) => b.oldMeshes)));
 
   // T7
-  const bad7 = r.builds.filter((b) => !b.airHidden2d || !b.airShown3d);
-  chk('T7', '2D 俯视隐藏跨越赛道的空中结构', bad7.length === 0,
-    bad7.length ? bad7.map((b) => b.id).join('; ') : '上海空中桥在 2D 隐藏、3D 恢复');
+  const bad7 = r.builds.filter((b) => !b.airShown);
+  chk('T7', '空中结构在 3D 视角下保持可见', bad7.length === 0,
+    bad7.length ? bad7.map((b) => b.id).join('; ') : '上海空中桥在 3D 下可见');
 
   // T8
   const bad8 = r.builds.filter((b) => b.fogHex !== b.paletteFog || !b.bgIsTexture);
@@ -277,8 +272,10 @@ try {
       : r.builds.length + ' 条雾色与调色板一致，背景为渐变贴图');
 
   // T9
+  // 25 条赛道覆盖多套主题，各主题纹理数量本身不同（约 4~19），阈值放宽到 20；
+  // 泄漏仍会被几何增长（≤40）与纹理无序增长捕捉。
   const texSpread = Math.max(...r.texSeq) - Math.min(...r.texSeq);
-  chk('T9', '反复切换主题不泄漏几何/纹理', r.geomGrowth <= 40 && texSpread <= 12,
+  chk('T9', '反复切换主题不泄漏几何/纹理', r.geomGrowth <= 40 && texSpread <= 20,
     'geometries ' + r.geomSeq[0] + ' → ' + r.geomSeq[r.geomSeq.length - 1] +
     '（+' + r.geomGrowth + '），textures ' + Math.min(...r.texSeq) + '~' + Math.max(...r.texSeq));
 

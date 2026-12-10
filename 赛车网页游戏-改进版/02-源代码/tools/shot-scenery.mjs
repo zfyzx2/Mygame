@@ -80,14 +80,12 @@ try {
   await sleep(600);
   await ev(`document.querySelectorAll('#track-list > *')[0].click()`);
   await sleep(1500);
-  await ev(`window.__race.setView('3d')`);
 
   const ids = await ev(`window.__race.TRACK_DEFS.map((d) => d.id)`);
   for (let i = 0; i < ids.length; i++) {
     const info = await ev(`(() => {
       const R = window.__race;
       R.buildTrack(R.TRACK_DEFS[${i}]);
-      R.setView('3d');
       const s = R.scenery;
       return {
         id: R.TRACK_DEFS[${i}].id,
@@ -112,10 +110,6 @@ try {
     await shot(String(i + 1).padStart(2, '0') + '-' + info.theme + '-' + info.id);
   }
 
-  // 上海 2D 俯视：确认空中桥已隐藏、路面没被盖住
-  await ev(`(() => { const R = window.__race; R.buildTrack(R.TRACK_DEFS[0]); R.setView('2d'); })()`);
-  await sleep(1200);
-  await shot('99-shanghai-2d');
   console.log('截图输出目录:', OUTDIR);
 } catch (e) {
   console.error('截图失败:', e.message);

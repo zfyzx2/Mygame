@@ -89,6 +89,22 @@ function build() {
   hashes.push(['vendor/three.module.js', crypto.createHash('md5').update(threeSrc).digest('hex')]);
   parts.push(`__mods['three'] = (function(){\n${three.body}\nreturn { ${three.exports.join(', ')} };\n})();`);
 
+  // three 官方 examples 模块（已折叠成单行 import/export，见 README）
+  // 顺序：被依赖者在前
+  const VENDOR_MODS = [
+    ['BufferGeometryUtils', 'BufferGeometryUtils.js'],
+    ['GLTFLoader', 'GLTFLoader.js'],
+  ];
+  for (const [id, file] of VENDOR_MODS) {
+    const src = read(path.join(ROOT, 'vendor', file));
+    const mod = transform(id, src);
+    hashes.push(['vendor/' + file, crypto.createHash('md5').update(src).digest('hex')]);
+    parts.push(
+      `__mods['${id}'] = (function(){\n${mod.prologue}\n${mod.body}\n` +
+      `return { ${mod.exports.join(', ')} };\n})();`
+    );
+  }
+
   for (const file of ORDER) {
     const src = read(path.join(ROOT, 'src', file));
     const mod = transform(modId(file), src);
@@ -99,7 +115,39 @@ function build() {
     );
   }
 
+  // 内嵌车模：单文件离线可用的前提是把 GLB 转成 base64 放进产物。
+  // 约定：vendor/models/<id>.glb → 产物里的 __GLB_MODELS[<id>]。
+  // 接新车型只需放文件 + 在 src/car.js 的 REAL_MODEL_IDS 里加 id，这里自动收录。
+  let modelCode = '';
+  const modelsDir = path.join(ROOT, 'vendor', 'models');
+  const glbFiles = fs.existsSync(modelsDir)
+    ? fs.readdirSync(modelsDir)
+      .filter((f) => /\.glb$/i.test(f) && fs.statSync(path.join(modelsDir, f)).isFile())
+      .sort()
+    : [];
+  if (!glbFiles.length) {
+    console.warn('vendor/models/ 下没有 .glb：单文件产物将只含程序化车模');
+  } else {
+    const entries = [];
+    let totalBytes = 0;
+    for (const file of glbFiles) {
+      const id = file.replace(/\.glb$/i, '');
+      const bin = fs.readFileSync(path.join(modelsDir, file));
+      totalBytes += bin.length;
+      hashes.push(['vendor/models/' + file, crypto.createHash('md5').update(bin).digest('hex')]);
+      entries.push(`  ${JSON.stringify(id)}: '${bin.toString('base64')}',`);
+      console.log(`内嵌车模 ${file}  ${(bin.length / 1024 / 1024).toFixed(2)} MB`);
+    }
+    modelCode = `globalThis.__GLB_MODELS = {\n${entries.join('\n')}\n};\n`;
+    const totalMb = totalBytes / 1048576;
+    console.log(`车模共 ${glbFiles.length} 台，合计 ${totalMb.toFixed(2)} MB`);
+    if (totalMb > 40) {
+      console.warn(`车模总体积 ${totalMb.toFixed(1)} MB 已超过 40 MB，单文件产物体积会明显膨胀`);
+    }
+  }
+
   const bundle = `(function(){\n'use strict';\nvar __mods = {};\nfunction __req(id){ return __mods[id]; }\n\n`
+    + modelCode
     + parts.join('\n\n')
     + `\n})();`;
 
@@ -139,7 +187,7 @@ function build() {
 
   const kb = (fs.statSync(OUT).size / 1024).toFixed(0);
   console.log(`已生成 ${path.relative(ROOT, OUT)}  ${kb} KB（同目录另存 race-debug.html 供测试）`);
-  console.log(`模块 ${ORDER.length + 1} 个，语法预解析通过`);
+  console.log(`模块 ${ORDER.length + 1 + VENDOR_MODS.length} 个，语法预解析通过`);
 }
 
 build();

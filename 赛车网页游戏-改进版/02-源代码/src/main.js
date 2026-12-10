@@ -1,15 +1,15 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=38';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=38';
-import { AIController } from './ai.js?v=38';
-import { CARS, radarSvg } from './cars.js?v=38';
-import { DriftEffects } from './skid.js?v=38';
-import { resolveTheme } from './scenery.js?v=38';
-import { TrackEditor } from './editor.js?v=38';
-import { generateTracks } from './generated.js?v=38';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=38';
-import { AudioEngine } from './audio.js?v=38';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=38';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=39';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=39';
+import { AIController } from './ai.js?v=39';
+import { CARS, radarSvg } from './cars.js?v=39';
+import { DriftEffects } from './skid.js?v=39';
+import { resolveTheme } from './scenery.js?v=39';
+import { TrackEditor } from './editor.js?v=39';
+import { generateTracks } from './generated.js?v=39';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=39';
+import { AudioEngine } from './audio.js?v=39';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=39';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -401,30 +401,17 @@ function syncTouchControls() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 renderer.setSize(window.innerWidth, window.innerHeight);
+// 实时阴影：软阴影边缘，mapSize 与范围在 sun 上配置
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1110);
 
-const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-const CAM_BASE = new THREE.Vector3(0, 170, 0);
-camera.position.copy(CAM_BASE);
-camera.up.set(0, 0, -1);
-camera.lookAt(0, 0, 0);
-
-// 双人模式第二视角
-const cam2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
-cam2.position.copy(CAM_BASE);
-cam2.up.set(0, 0, -1);
-cam2.lookAt(0, 0, 0);
-
-// 3D 跟车相机：默认视角，仍保留 2D 俯视作为可切换兜底
+// 3D 跟车相机：唯一视角。P2 分屏用独立的 cam3b，避免两套相机状态互相干扰
 const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
 const cam3b = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
-const camState = {
-  p1: { x: 0, z: 0 },
-  p2: { x: 0, z: 0 },
-};
 const cam3State = {
   p1: { x: 0, y: 8, z: -15 },
   p2: { x: 0, y: 8, z: -15 },
@@ -432,10 +419,62 @@ const cam3State = {
 const cam3Look = new THREE.Vector3();
 
 scene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.15));
+
+// 实时阴影：只让车、护栏、高架桥投影，树/楼/山不投影（控制 shadow pass 开销）。
+const SUN_OFFSET = new THREE.Vector3(-60, 120, 45); // 太阳相对焦点的固定偏移，方向不变
+const SHADOW_MAP_SIZE = 2048;
 const sun = new THREE.DirectionalLight(0xffffff, 1.25);
 sun.name = 'sun';
-sun.position.set(-60, 120, 45);
+sun.position.copy(SUN_OFFSET);
+sun.castShadow = true;
+sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 400;
+sun.shadow.camera.left = -45;
+sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 45;
+sun.shadow.camera.bottom = -45;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
+// 阴影相机目标必须进场景图，位置才能逐帧跟随车辆更新
+scene.add(sun.target);
+
+// 阴影相机跟随：单人跟玩家，分屏跟两车中点；范围变化超过 4m 才重算投影矩阵。
+// 焦点在光源横/纵平面内按纹素取整，避免 3D 跟车时阴影边缘持续游动。
+let shadowHalf = 45;
+const sunDir = SUN_OFFSET.clone().normalize();
+const sunRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
+const sunUp = new THREE.Vector3().crossVectors(sunDir, sunRight).normalize();
+function updateSunShadow() {
+  if (!player) return;
+  let fx = player.x;
+  let fz = player.z;
+  let half = 45;
+  if (state.twoPlayer && rival) {
+    fx = (player.x + rival.x) / 2;
+    fz = (player.z + rival.z) / 2;
+    half = Math.min(80, Math.max(45, Math.hypot(player.x - rival.x, player.z - rival.z) / 2 + 20));
+  }
+  if (Math.abs(half - shadowHalf) > 4) {
+    shadowHalf = half;
+    const c = sun.shadow.camera;
+    c.left = -half;
+    c.right = half;
+    c.top = half;
+    c.bottom = -half;
+    c.updateProjectionMatrix();
+  }
+  const texel = (shadowHalf * 2) / SHADOW_MAP_SIZE;
+  const pr = fx * sunRight.x + fz * sunRight.z;
+  const pu = fx * sunUp.x + fz * sunUp.z;
+  const dr = Math.round(pr / texel) * texel - pr;
+  const du = Math.round(pu / texel) * texel - pu;
+  fx += sunRight.x * dr + sunUp.x * du;
+  fz += sunRight.z * dr + sunUp.z * du;
+  sun.target.position.set(fx, 0, fz);
+  sun.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z);
+}
 
 const effects = new DriftEffects(scene);
 const effects2 = new DriftEffects(scene);
@@ -565,41 +604,6 @@ function ghostRecordingWanted() {
   return ghostEnabled() && state.mode === 'free' && !state.twoPlayer;
 }
 
-function fitCamera() {
-  if (!track) return;
-  const b = track.bounds;
-  const cx = (b.minX + b.maxX) / 2;
-  const cz = (b.minZ + b.maxZ) / 2;
-  const pad = track.halfWidth + 34;
-  const worldW = b.maxX - b.minX + pad * 2;
-  const worldH = b.maxZ - b.minZ + pad * 2;
-  const aspect = window.innerWidth / window.innerHeight;
-  let fh = worldH;
-  let fw = fh * aspect;
-  if (fw < worldW) {
-    fw = worldW;
-    fh = fw / aspect;
-  }
-  camera.left = -fw / 2;
-  camera.right = fw / 2;
-  camera.top = fh / 2;
-  camera.bottom = -fh / 2;
-  camera.position.set(cx, 170, cz);
-  CAM_BASE.copy(camera.position);
-  camera.updateProjectionMatrix();
-  camState.p1.x = cx;
-  camState.p1.z = cz;
-
-  cam2.left = camera.left;
-  cam2.right = camera.right;
-  cam2.top = camera.top;
-  cam2.bottom = camera.bottom;
-  cam2.position.set(cx, 170, cz);
-  cam2.updateProjectionMatrix();
-  camState.p2.x = cx;
-  camState.p2.z = cz;
-}
-
 /** 3D 跟车视角：相机位于赛车后上方，看向车头前方 */
 function followCamera3D(cam, st, car, dt, snap = false) {
   if (!car) return;
@@ -639,35 +643,6 @@ function followCamera3D(cam, st, car, dt, snap = false) {
   cam.lookAt(cam3Look);
 }
 
-/** 比赛中的跟随视角（双人模式下每个玩家各一台相机） */
-function followCamera(cam, st, car, dt, snap = false) {
-  if (!car) return;
-  const half = state.twoPlayer ? 0.5 : 1;
-  const aspect = window.innerWidth / (window.innerHeight * half);
-  const viewH = state.twoPlayer ? 96 : 112;
-  const viewW = viewH * aspect;
-  const ahead = Math.min(34, viewW * 0.16);
-  const tx = car.x + Math.cos(car.heading) * ahead;
-  const tz = car.z + Math.sin(car.heading) * ahead;
-
-  if (snap) {
-    st.x = tx;
-    st.z = tz;
-  } else {
-    const k = 1 - Math.exp(-dt * 5);
-    st.x += (tx - st.x) * k;
-    st.z += (tz - st.z) * k;
-  }
-
-  cam.left = -viewW / 2;
-  cam.right = viewW / 2;
-  cam.top = viewH / 2;
-  cam.bottom = -viewH / 2;
-  cam.position.set(st.x, 170, st.z);
-  cam.updateProjectionMatrix();
-  if (cam === camera) CAM_BASE.copy(cam.position);
-}
-
 function buildTrack(def) {
   if (track) {
     scene.remove(track.group);
@@ -681,9 +656,8 @@ function buildTrack(def) {
   def = hardenDef(def);
   track = new Track(def);
   scene.add(track.group);
-  // 主题天空 / 雾 / 2D 视角下的空中结构可见性
+  // 主题天空 / 雾
   track.applyEnvironment(scene);
-  track.setViewMode(state.view);
 
   const mods = aggregateMods(save.ownedItems);
   const applyMods = (base) => ({
@@ -766,6 +740,12 @@ function buildTrack(def) {
   rival = new Car(track, rivalSpec, false,
     state.twoPlayer ? driveModeFor(rivalBase) : 'grip');
   scene.add(player.mesh, rival.mesh);
+  // 真阴影：车身与车轮全部投影；透明件（车底光环等）跳过，避免出现方块影
+  [player.mesh, rival.mesh].forEach((root) => {
+    root.traverse((obj) => {
+      if (obj.isMesh && obj.material && !obj.material.transparent) obj.castShadow = true;
+    });
+  });
   const aiPace = aiLevel >= 8
     ? 1.0
     : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
@@ -795,7 +775,6 @@ function buildTrack(def) {
   effects.reset();
   effects2.reset();
   buildMinimap();
-  fitCamera();
   resize();
 }
 
@@ -804,12 +783,6 @@ function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight);
   // 窗口拖到不同 DPR 的显示器后 pixelRatio 会变，原版只在启动时设一次，画面会糊
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
-  if (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished') {
-    followCamera(camera, camState.p1, player, 0, true);
-    if (state.twoPlayer) followCamera(cam2, camState.p2, rival, 0, true);
-  } else {
-    fitCamera();
-  }
 }
 
 // ---------------- 输入 ----------------
@@ -855,9 +828,9 @@ function handleDriveKey(e, set, map, car) {
   return true;
 }
 
-// 只应触发一次的按键：长按时 e.repeat 必须忽略（视角/重开/暂停/氮气）
+// 只应触发一次的按键：长按时 e.repeat 必须忽略（重开/暂停/氮气）
 const ONESHOT_CODES = new Set([
-  'KeyV', 'Enter', 'NumpadEnter', 'Escape', 'KeyP', 'Space', 'KeyK',
+  'Enter', 'NumpadEnter', 'Escape', 'KeyP', 'Space', 'KeyK',
   'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8',
 ]);
 
@@ -882,16 +855,9 @@ window.addEventListener('keydown', (e) => {
     renderKeys();
     return;
   }
-  // 长按只响应一次的动作（视角 / 重开 / 暂停 / 选车 / 氮气）——否则按住 V 视角狂闪
+  // 长按只响应一次的动作（重开 / 暂停 / 选车 / 氮气）——否则按住 Enter 会反复重开
   if (e.repeat && ONESHOT_CODES.has(e.code)) return;
   if (state.phase === 'settings' || state.phase === 'shop' || state.phase === 'campaign') return;
-  if (e.code === 'KeyV' && !P1_KEYS.KeyV && !P2_KEYS.KeyV) {
-    state.view = state.view === '3d' ? '2d' : '3d';
-    if (track) track.setViewMode(state.view);
-    toast(state.view === '3d' ? '已切换：3D 跟车视角' : '已切换：2D 俯视视角', 1300);
-    e.preventDefault();
-    return;
-  }
   // 暂停菜单：W/S（或方向键）移动光标，Enter 确认
   if (paused) {
     if (e.code === 'KeyS' || e.code === 'ArrowDown') {
@@ -990,7 +956,6 @@ const state = {
   carIndex2: 1,
   activeSlot: 0,
   twoPlayer: false,
-  view: '3d', // 3d | 2d
   mode: 'free',
   difficulty: 2, // 1~7 档赛道难度（自由赛选择）
   aiLevel: 4, // 1~7 档 AI 对手实力，独立于赛道难度
@@ -1575,6 +1540,8 @@ function setPreviewCar(car) {
     const geos = new Set();
     const mats = new Set();
     pvMesh.traverse((obj) => {
+      // 真实车模资源来自全局缓存，多个实例共享，不能在这里释放
+      if (obj.userData.sharedModel) return;
       if (obj.geometry) geos.add(obj.geometry);
       if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
       else if (obj.material) mats.add(obj.material);
@@ -1583,7 +1550,7 @@ function setPreviewCar(car) {
     mats.forEach((m) => m.dispose());
     pvScene.remove(pvMesh);
   }
-  pvMesh = buildCarModel(car.color, car.accent, car.type, car.id, car.variant);
+  pvMesh = buildCarModel(car.color, car.accent, car.type, car.id, car.variant, true);
   pvScene.add(pvMesh);
 }
 
@@ -1700,7 +1667,6 @@ function showGarage() {
   setMinimapVisible(false);
   updateCoins();
   closeCarDetail();
-  fitCamera();
   ensurePreview(); // 车库显示后重算预览画布尺寸
 }
 
@@ -1795,7 +1761,6 @@ function showTrackSelect() {
   ctrlHint2El.classList.remove('show');
   setMinimapVisible(false);
   buildTrackList();
-  fitCamera();
 }
 
 // ---------------- AI 生成赛道 ----------------
@@ -2420,7 +2385,7 @@ function resetRace() {
   hintEl.classList.toggle('hidden', state.twoPlayer);
   ctrlHint1El.classList.toggle('show', state.twoPlayer);
   ctrlHint2El.classList.toggle('show', state.twoPlayer);
-  hintEl.innerHTML = '<kbd>W</kbd>加速 <kbd>S</kbd>刹车 <kbd>A</kbd><kbd>D</kbd>转向 <kbd>H</kbd>漂移 <kbd>J</kbd>刹车 <kbd>K</kbd>回赛道 <kbd>U</kbd>氮气(长按/点按)　·　<kbd>V</kbd>切换视角 <kbd>Enter</kbd>重开';
+  hintEl.innerHTML = '<kbd>W</kbd>加速 <kbd>S</kbd>刹车 <kbd>A</kbd><kbd>D</kbd>转向 <kbd>H</kbd>漂移 <kbd>J</kbd>刹车 <kbd>K</kbd>回赛道 <kbd>U</kbd>氮气(长按/点按)　·　<kbd>Enter</kbd>重开';
   clearLapSplits();
   Object.keys(hudCache).forEach((k) => delete hudCache[k]);
   updateHUD();
@@ -2791,44 +2756,31 @@ function update(realDt) {
   if (state.twoPlayer) effects2.update(realDt, rival);
 
   if (state.phase === 'countdown' || state.phase === 'racing') {
-    if (state.view === '3d') {
-      followCamera3D(cam3, cam3State.p1, player, realDt, camSnap);
-      if (state.twoPlayer) followCamera3D(cam3b, cam3State.p2, rival, realDt, camSnap);
-    } else {
-      followCamera(camera, camState.p1, player, realDt, camSnap);
-      if (state.twoPlayer) followCamera(cam2, camState.p2, rival, realDt, camSnap);
-    }
+    followCamera3D(cam3, cam3State.p1, player, realDt, camSnap);
+    if (state.twoPlayer) followCamera3D(cam3b, cam3State.p2, rival, realDt, camSnap);
     camSnap = false;
   }
 
   state.shake = Math.max(0, state.shake - realDt * 4.5);
   const shake = state.shake * state.shake;
-  if (state.view === '2d') {
-    camera.position.set(
-      CAM_BASE.x + (Math.random() - 0.5) * shake * 2.4,
-      CAM_BASE.y,
-      CAM_BASE.z + (Math.random() - 0.5) * shake * 2.4
-    );
-  } else if (state.view === '3d') {
-    // 3D 相机震动（撞墙 / 撞车）
-    if (shake > 0.001) {
-      const s = shake * 0.9;
-      cam3.position.x += (Math.random() - 0.5) * s;
-      cam3.position.y += (Math.random() - 0.5) * s;
-      cam3.position.z += (Math.random() - 0.5) * s;
-      if (state.twoPlayer) {
-        cam3b.position.x += (Math.random() - 0.5) * s;
-        cam3b.position.y += (Math.random() - 0.5) * s;
-        cam3b.position.z += (Math.random() - 0.5) * s;
-      }
-    }
-    // 氮气 FOV 拉伸（明显速度感）
-    const p1Boost = !!(player && player.nitroActive && player.nitroBoosting);
-    cam3.fov += ((p1Boost ? 80 : 62) - cam3.fov) * Math.min(1, realDt * 7);
+  // 相机震动（撞墙 / 撞车）
+  if (shake > 0.001) {
+    const s = shake * 0.9;
+    cam3.position.x += (Math.random() - 0.5) * s;
+    cam3.position.y += (Math.random() - 0.5) * s;
+    cam3.position.z += (Math.random() - 0.5) * s;
     if (state.twoPlayer) {
-      const p2Boost = !!(rival && rival.nitroActive && rival.nitroBoosting);
-      cam3b.fov += ((p2Boost ? 80 : 62) - cam3b.fov) * Math.min(1, realDt * 7);
+      cam3b.position.x += (Math.random() - 0.5) * s;
+      cam3b.position.y += (Math.random() - 0.5) * s;
+      cam3b.position.z += (Math.random() - 0.5) * s;
     }
+  }
+  // 氮气 FOV 拉伸（明显速度感）
+  const p1Boost = !!(player && player.nitroActive && player.nitroBoosting);
+  cam3.fov += ((p1Boost ? 80 : 62) - cam3.fov) * Math.min(1, realDt * 7);
+  if (state.twoPlayer) {
+    const p2Boost = !!(rival && rival.nitroActive && rival.nitroBoosting);
+    cam3b.fov += ((p2Boost ? 80 : 62) - cam3b.fov) * Math.min(1, realDt * 7);
   }
 
   // 氮气视觉覆盖层 + 音效
@@ -2839,13 +2791,13 @@ function update(realDt) {
     audio.updateNitro(p1Nitro, ratio);
     audio.updateEngine(player.groundSpeed ?? player.speed, player.spec.maxSpeed, state.phase === 'racing');
   }
+  updateSunShadow();
   drawMinimap();
   updateHUD();
 }
 
-
 // 渲染尺寸 / FOV 追踪：仅在真的变化时重算投影矩阵（原版每帧无条件算）
-const renderMemo = { w: 0, h: 0, split: false, fovA: -1, fovB: -1, view: '3d' };
+const renderMemo = { w: 0, h: 0, split: false, fovA: -1, fovB: -1 };
 let rafId = 0;
 
 function drawFrame() {
@@ -2853,12 +2805,6 @@ function drawFrame() {
   const h = window.innerHeight;
   const split = state.twoPlayer && (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished');
   const aspect = split ? w / (h / 2) : w / h;
-
-  // 视角兜底：任何路径改了 state.view，空中结构都要跟着显隐
-  if (renderMemo.view !== state.view) {
-    renderMemo.view = state.view;
-    if (track) track.setViewMode(state.view);
-  }
 
   if (renderMemo.w !== w || renderMemo.h !== h || renderMemo.split !== split) {
     renderMemo.w = w;
@@ -2870,7 +2816,7 @@ function drawFrame() {
     cam3b.updateProjectionMatrix();
     renderMemo.fovA = cam3.fov;
     renderMemo.fovB = cam3b.fov;
-  } else if (state.view === '3d') {
+  } else {
     // 氮气拉伸会改 FOV，只有真变了才重算
     if (Math.abs(cam3.fov - renderMemo.fovA) > 0.02) {
       cam3.updateProjectionMatrix();
@@ -2882,10 +2828,10 @@ function drawFrame() {
     }
   }
 
-  const p1Cam = state.view === '3d' ? cam3 : camera;
-  const p2Cam = state.view === '3d' ? cam3b : cam2;
+  const p1Cam = cam3;
+  const p2Cam = cam3b;
 
-  // 天穹/云层跟着相机走，并推进风摆时间（换成 2D 视角时整层被隐藏，这里做了空转保护）
+  // 天穹/云层跟着相机走，并推进风摆时间
   if (track) track.updateSky(p1Cam, clock.elapsedTime);
 
   if (split) {
@@ -3673,7 +3619,6 @@ if (new URLSearchParams(location.search).has('debug')) {
     get theme() { return track ? track.theme : null; },
     get scenery() { return track ? track.scenery : null; },
     themeOf: (def) => resolveTheme(def),
-    setView: (v) => { state.view = v === '2d' ? '2d' : '3d'; if (track) track.setViewMode(state.view); },
     // ---- 幽灵车：自动化测试读取录制/回放状态 ----
     get ghostRecord() { return ghostRecord; },
     get ghostPlayer() { return ghostPlayer; },

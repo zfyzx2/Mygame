@@ -1,4 +1,60 @@
 import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+
+// ---------------- 真实车模（内嵌 GLB） ----------------
+// 管道：vendor/models/<id>.glb → 构建脚本扫描并内嵌成 base64 → GLTFLoader.parse → 挂到车上。
+// REAL_MODEL_IDS 是唯一开关：接新车型 = 把模型放到 vendor/models/<id>.glb，再在这里加 id。
+// 模型说明：车头朝 +Z、车轮落在 y=0，世界尺寸是真实车的 1/100。
+const REAL_MODEL_IDS = new Set(['jesko']);
+const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
+const realModelCache = {};     // 解析成功后的场景缓存
+
+function loadRealModel(id) {
+  if (realModelCache[id]) return Promise.resolve(realModelCache[id]);
+  if (!realModelPromises[id]) {
+    realModelPromises[id] = new Promise((resolve, reject) => {
+      const b64 = globalThis.__GLB_MODELS && globalThis.__GLB_MODELS[id];
+      if (!b64) {
+        reject(new Error('单文件产物未内嵌 ' + id + '.glb'));
+        return;
+      }
+      // GLB 已内嵌成 base64，直接 parse，避免 file:// 下 fetch / CORS 问题
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      new GLTFLoader().parse(bytes.buffer, '', (gltf) => resolve(gltf.scene), reject);
+    });
+  }
+  return realModelPromises[id].then((scene) => {
+    realModelCache[id] = scene;
+    return scene;
+  });
+}
+
+/** 把真实车模挂到程序化车组上，成功后隐藏程序化车身（保留玩家脚下光环） */
+function attachRealModel(group, id) {
+  if (!REAL_MODEL_IDS.has(id)) return;
+  loadRealModel(id).then((source) => {
+    // 车组已被移除（换车/换赛道）时不再挂载
+    if (!group.parent) return;
+    const model = source.clone(true);
+    model.scale.setScalar(100);        // 模型世界尺寸是真实车的 1/100
+    model.rotation.y = Math.PI / 2;    // 模型车头 +Z → 游戏车头 +X
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      o.userData.sharedModel = true;   // 几何/材质/贴图由缓存共享，销毁时跳过
+    });
+    model.name = 'real-model';
+    group.add(model);
+    // 只保留真实模型与玩家光环，其余程序化部件隐藏
+    group.children.forEach((c) => {
+      if (c !== model && c.name !== 'ground-ring') c.visible = false;
+    });
+  }).catch(() => {
+    // 模型缺失或解析失败时静默回退到程序化车模，不影响玩法
+  });
+}
 
 /** 所有车共用的底盘参数（极速/加速/转向/漂移/稳定由 cars.js 提供） */
 export const CAR_SPEC = {
@@ -1944,6 +2000,7 @@ export class Car {
     this.collisionLock = 0;
 
     this.frontWheels = [];
+    this._realModel = true;   // 实际比赛车辆允许挂真实车模
     this.mesh = this._build(spec.color, spec.accent, isPlayer, spec.type);
   }
 
@@ -1954,6 +2011,8 @@ export class Car {
     const mats = new Set();
     if (this.mesh) {
       this.mesh.traverse((obj) => {
+        // 真实车模的几何/材质/贴图来自全局缓存，多个实例共享，不能在这里释放
+        if (obj.userData.sharedModel) return;
         if (obj.geometry) geos.add(obj.geometry);
         if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
         else if (obj.material) mats.add(obj.material);
@@ -2870,15 +2929,7 @@ export class Car {
     const glassMat = new THREE.MeshLambertMaterial({ color: 0x0e2937 });
     const accentMat = new THREE.MeshLambertMaterial({ color: accent });
 
-    // 假阴影（所有车型共用）
-    const shadow = new THREE.Mesh(
-      new THREE.CircleGeometry(1, 32),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false })
-    );
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.scale.set(3.5, 1.9, 1);
-    shadow.position.set(-0.1, 0.025, 0.18);
-    g.add(shadow);
+    // 车底假阴影已移除：改由场景实时阴影表现（renderer.shadowMap + sun.castShadow）
 
     // 未知 type 回退到基准类，避免编辑器/模拟路径因缺字段崩溃
     const kind = BUILDERS[type] ? type : 'hypercar';
@@ -2922,16 +2973,18 @@ export class Car {
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.055;
+      ring.name = 'ground-ring';
       g.add(ring);
     }
 
     g.scale.setScalar(1.2);
+    if (this._realModel) attachRealModel(g, id);
     return g;
   }
 }
 
 /** 车库 3D 预览专用：仅构建外观模型（复用 Car._build，不含物理状态） */
-export function buildCarModel(color, accent, type, id, variant) {
-  const ctx = { frontWheels: [], spec: { id: id || '', variant: variant || 0 } };
+export function buildCarModel(color, accent, type, id, variant, realModel = false) {
+  const ctx = { frontWheels: [], spec: { id: id || '', variant: variant || 0 }, _realModel: realModel };
   return Car.prototype._build.call(ctx, color, accent, false, type);
 }

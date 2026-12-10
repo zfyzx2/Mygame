@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=32';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=33';
 
 /**
  * 赛道定义：控制点构成闭合样条，运行时生成路面 / 路肩 / 围墙 / 检查点。
@@ -768,9 +768,7 @@ export class Track {
     // 场景摆放要按最终路幅留净距。
     this.theme = resolveTheme(def);
     this.palette = themePalette(this.theme);
-    this._view = '3d';
-    this.scenery = null;
-    this.env = null;
+    this.scenery = null;    this.env = null;
 
     // 非闭环终点线提前到距末点 openBuffer 米处，给冲线后留出缓冲路面。
     // 原实现把终点定在末点前 2m，而车辆投影的 s 上限约在末点前一个采样步长，
@@ -783,7 +781,7 @@ export class Track {
       ? this.length
       : Math.max(1, this.finishS - this.startS);
     this.group = new THREE.Group();
-    // 跨在路面上方的结构（隧道洞壳 / 山体 / 洞门）：2D 俯视时必须隐藏，否则盖住路面
+    // 跨在路面上方的结构（隧道洞壳 / 山体 / 洞门）：统一挂在 overhead 组里
     this.overhead = new THREE.Group();
     this.overhead.name = 'elevation-overhead';
     this.group.add(this.overhead);
@@ -1517,6 +1515,7 @@ export class Track {
     }
     const rails = this._toMesh(buf);
     rails.name = 'guardrail-rails';
+    rails.castShadow = true;
     g.add(rails);
 
     const spacing = 6;
@@ -1538,6 +1537,7 @@ export class Track {
       }
     }
     posts.instanceMatrix.needsUpdate = true;
+    posts.castShadow = true;
     g.add(posts);
   }
 
@@ -1569,11 +1569,18 @@ export class Track {
     ground.name = 'ground';
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(cx, 0, cz);
+    ground.receiveShadow = true;
     g.add(ground);
 
+    // 沥青改受光材质：真阴影只会落在受光面上。ribbon 原本没有法线，
+    // 直接换 Standard 会渲染成全黑，所以补一次顶点法线。
     const asphaltTex = noiseTexture('#414650', 20);
-    g.add(this._ribbon(0, this.width, 0.03,
-      new THREE.MeshBasicMaterial({ map: asphaltTex }), 9));
+    const road = this._ribbon(0, this.width, 0.03,
+      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.9, metalness: 0 }), 9);
+    road.name = 'road-surface';
+    road.geometry.computeVertexNormals();
+    road.receiveShadow = true;
+    g.add(road);
 
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xe8edf2 });
     g.add(this._ribbon(hw - 1.1, 0.16, 0.06, lineMat, 4));
@@ -1603,9 +1610,6 @@ export class Track {
     g.add(this._ribbonColored(hw + 0.75, 1.5, 0.1, wallColor));
     g.add(this._ribbonColored(-(hw + 0.75), 1.5, 0.1, wallColor));
     this._buildGuardrails();
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.22 });
-    g.add(this._ribbon(hw + 1.7, 0.9, 0.09, shadowMat, 4));
-    g.add(this._ribbon(-(hw + 1.7), 0.9, 0.09, shadowMat, 4));
 
     // 起终点格纹：闭环画在起点；非闭环起点=第一个绘制点，终点=finishS（与冲线判定同源）
     this._checkered(g, this.startS, !this.closed);
@@ -1760,7 +1764,6 @@ export class Track {
     const over = this._overRoadFlags();
     const skirt = this._quadBuffer();
     const soffit = this._quadBuffer();
-    const shadow = this._quadBuffer();
     const segs = this.closed ? n : n - 1;
     const shaded = (hex, k) => new THREE.Color(hex).multiplyScalar(k);
     const DECK = 1.15;
@@ -1796,42 +1799,21 @@ export class Track {
           { x: q.x + q.nx * oL, y: q.y - DECK, z: q.z + q.nz * oL },
           shaded(pal.structureDark, 1.05));
       }
-
-      // 桥下投影：贴地但压在路面之上（0.085），2D 俯视也能看出上下层
-      if (Math.max(p.y, q.y) > 1.6) {
-        const sw = hw + 3.5;
-        this._pushQuad(shadow,
-          { x: p.x + p.nx * -sw, y: 0.085, z: p.z + p.nz * -sw },
-          { x: p.x + p.nx * sw, y: 0.085, z: p.z + p.nz * sw },
-          { x: q.x + q.nx * sw, y: 0.085, z: q.z + q.nz * sw },
-          { x: q.x + q.nx * -sw, y: 0.085, z: q.z + q.nz * -sw },
-          '#000000');
-      }
     }
 
     if (skirt.pos.length) {
       const m = this._toMesh(skirt);
       m.name = 'elevation-deck';
+      // 高架桥体参与真阴影：桥面对下层路面的遮挡由 shadowMap 计算，不再手绘黑带
+      m.castShadow = true;
+      m.receiveShadow = true;
       this.group.add(m);
     }
     if (soffit.pos.length) {
       const m = this._toMesh(soffit);
       m.name = 'elevation-soffit';
-      this.group.add(m);
-    }
-    if (shadow.pos.length) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(shadow.pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(shadow.col, 3));
-      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.17,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      }));
-      m.name = 'elevation-shadow';
-      m.renderOrder = 2;
+      m.castShadow = true;
+      m.receiveShadow = true;
       this.group.add(m);
     }
 
@@ -1866,6 +1848,7 @@ export class Track {
         inst.setMatrixAt(k, m4);
       });
       inst.instanceMatrix.needsUpdate = true;
+      inst.castShadow = true;
       this.group.add(inst);
     }
 
@@ -1876,7 +1859,7 @@ export class Track {
 
   /**
    * 穿山隧道：洞壳（侧墙 + 顶板 + 顶灯）套在路面上，外面盖低模山体，两端做洞门。
-   * 全部挂在 overhead 组里，2D 俯视时隐藏。
+   * 全部挂在 overhead 组里。
    */
   _buildTunnel(f) {
     const hw = this.halfWidth;
@@ -2039,21 +2022,12 @@ export class Track {
   _buildScenery() {
     this.scenery = buildScenery(this, this.theme);
     this.group.add(this.scenery.group);
-    this.setViewMode(this._view);
   }
 
   /** 应用主题天空与雾；需要 scene 引用，所以在 main 里 add 之后调用 */
   applyEnvironment(scene) {
     this.env = applyThemeEnvironment(scene, this, this.theme);
     return this.env;
-  }
-
-  /** 2D 俯视时隐藏跨越赛道的空中结构（VIP 桥、隧道山体等），否则会盖住路面 */
-  setViewMode(view) {
-    this._view = view === '2d' ? '2d' : '3d';
-    if (this.scenery && this.scenery.air) this.scenery.air.visible = this._view !== '2d';
-    if (this.scenery && this.scenery.sky) this.scenery.sky.visible = this._view !== '2d';
-    if (this.overhead) this.overhead.visible = this._view !== '2d';
   }
 
   /** 天穹跟随相机并推进云/树风摆的时间（每帧渲染前调用） */

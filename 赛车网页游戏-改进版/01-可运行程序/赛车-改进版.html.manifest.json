@@ -1,21 +1,29 @@
 {
-  "at": "2026-12-10T05:07:07.275Z",
+  "at": "2026-12-10T08:40:14.058Z",
   "files": [
     [
       "vendor/three.module.js",
       "1de319e0b326b55c7a67d17944762b14"
     ],
     [
+      "vendor/BufferGeometryUtils.js",
+      "d4e4a34e9cfc633dba1f3e4014d953cc"
+    ],
+    [
+      "vendor/GLTFLoader.js",
+      "daebfd5eed44a5f904dd41e709ace1ac"
+    ],
+    [
       "src/scenery.js",
-      "8fa75769d09b3ccc2d7fb6cfd6d7ca11"
+      "e28f16a04ad91f35d80cdc710ef1e777"
     ],
     [
       "src/track.js",
-      "97f2384c6669b53a95e636b7ec383c7c"
+      "b127e8a15e52b7d0841708d290cd4c93"
     ],
     [
       "src/car.js",
-      "74b208284d0e88ec62bcd62a21ac0329"
+      "a6a3cba26fa5bd80bf8d42b35108b935"
     ],
     [
       "src/ai.js",
@@ -27,7 +35,7 @@
     ],
     [
       "src/cars.js",
-      "4453cb545a497e65120e36d5af3344a5"
+      "825a4309e807ce5877e4e3aad324f1cc"
     ],
     [
       "src/skid.js",
@@ -55,7 +63,11 @@
     ],
     [
       "src/main.js",
-      "179da4c9ef4a0c777882abfc2fd0b283"
+      "046c1f3a032bb89930af5f04d5f0e62b"
+    ],
+    [
+      "vendor/models/jesko.glb",
+      "ca8361fc8f37c5fc249393adf3b8e60f"
     ]
   ]
 }

@@ -1086,7 +1086,7 @@ function citySkyline(ctx, count, bandColor) {
 // ---------------- 通用小件几何 ----------------
 
 function treeShadow(b, pal, r) {
-  // 接地阴影：2 个面就够，比开 shadowMap 便宜两个数量级
+  // 接地阴影：已停用，改由场景实时阴影承担；保留函数供 ?shadows=0 应急恢复
   const c = new THREE.Color(pal.ground).multiplyScalar(0.55);
   const y = 0.06;
   b.quad({ x: -r, y, z: -r * 0.7 }, { x: r, y, z: -r * 0.7 },
@@ -1095,7 +1095,6 @@ function treeShadow(b, pal, r) {
 
 function coniferGeometry(pal) {
   const b = new Batch();
-  treeShadow(b, pal, 3.6);
   b.cyl(0, 1.6, 0, 0.5, 3.2, 6, pal.trunk);
   // 五层锥：越往上越小、越亮，读起来像一株有层次的针叶树
   const layers = 5;
@@ -1111,7 +1110,6 @@ function coniferGeometry(pal) {
 
 function broadleafGeometry(pal) {
   const b = new Batch();
-  treeShadow(b, pal, 4.4);
   b.cyl(0, 2.2, 0, 0.55, 4.4, 6, pal.trunk);
   // 两根主枝，把树冠托起来
   b.cyl(0.8, 5.0, 0.4, 0.28, 2.6, 5, pal.trunk);

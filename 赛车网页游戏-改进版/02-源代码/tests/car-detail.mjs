@@ -99,8 +99,9 @@ try {
   const cars = await ev(SUITE);
 
   // ---------- D1 mesh 预算 ----------
-  const badCount = cars.filter((c) => c.meshCount < 30 || c.meshCount > 40);
-  chk('D1', '38 台车 mesh 数均在 30–40 之间', badCount.length === 0,
+  // 车底假阴影已移除（改实时阴影），下限从 30 调到 28
+  const badCount = cars.filter((c) => c.meshCount < 28 || c.meshCount > 40);
+  chk('D1', '38 台车 mesh 数均在 28–40 之间', badCount.length === 0,
     badCount.length ? badCount.map((c) => `${c.id}=${c.meshCount}`).join(' ')
       : `范围 ${Math.min(...cars.map((c) => c.meshCount))}~${Math.max(...cars.map((c) => c.meshCount))}`);
 

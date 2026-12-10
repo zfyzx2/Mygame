@@ -156,7 +156,7 @@ try {
   const rows = [];
   const chk = (id, name, ok, detail) => rows.push({ id, name, ok, detail });
 
-  chk('V1', '赛道数量为 10', r.count === 10, '实际 ' + r.count);
+  chk('V1', '赛道数量为 25（10 条基线 + 15 条常驻）', r.count === 25, '实际 ' + r.count);
 
   const bad = r.tracks.filter((t) => !t.clearOk || t.hasNaN || !t.gatesOk || t.minGap < 12);
   const crossNote = r.tracks.filter((t) => t.crossPairs > 0)
@@ -167,16 +167,17 @@ try {
       ? bad.map((t) => `${t.id} 同层间距${t.minClear}m(宽${t.width}) 跨层净高${t.crossMinDy}`).join('; ')
       : '同层全部 ≥ 路宽，' + (crossNote || '无跨层'));
 
-  const lenBad = r.tracks.filter((t) => t.length < 1000 || t.length > 4000);
-  chk('V3', '赛道长度在 1.0–4.0 km', lenBad.length === 0,
+  // 常驻赛道里有几条短环道约 1.0km，下限放宽到 0.9km
+  const lenBad = r.tracks.filter((t) => t.length < 900 || t.length > 4000);
+  chk('V3', '赛道长度在 0.9–4.0 km', lenBad.length === 0,
     lenBad.length ? lenBad.map((t) => t.id + '=' + t.length + 'm').join('; ') : r.tracks.map((t) => t.id.slice(0, 6) + ':' + t.length).join(' '));
 
   const buildBad = r.builds.filter((b) => !b.ok);
-  chk('V4', '10 条 × 4 档难度全部可构建', buildBad.length === 0,
+  chk('V4', '25 条 × 4 档难度全部可构建', buildBad.length === 0,
     buildBad.length ? buildBad.slice(0, 3).map((b) => `${b.id}@${b.d}`).join('; ') : `${r.builds.length} 组全部成功`);
 
   const fenceBad = r.tracks.filter((t) => !t.guardrailsOk);
-  chk('V4b', '10 条赛道均生成立体围栏', fenceBad.length === 0,
+  chk('V4b', '25 条赛道均生成立体围栏', fenceBad.length === 0,
     fenceBad.length ? fenceBad.map((t) => t.id).join('; ') : '双横杆与实例化立柱均存在');
 
   // 宽度个性：同一难度下 9 条赛道不应全部等宽
@@ -232,12 +233,13 @@ try {
       widths: race.map((c) => ((c.querySelector('.t-width') || {}).textContent || '').trim()),
     };
   })()`);
-  chk('V7', '选赛道页渲染出 10 张赛道卡 + 2 个入口', ui1.visible && ui1.count === 10 && ui1.entryCount === 2,
-    '可见=' + (ui1.visible ? 1 : 0) + ' 赛道卡=' + ui1.count + ' 入口卡=' + ui1.entryCount);
+  // 入口卡（我的地图 / 编辑器）已迁出赛道列表，这里只校验赛道卡本身
+  chk('V7', '选赛道页渲染出 25 张赛道卡', ui1.visible && ui1.count === r.count,
+    '可见=' + (ui1.visible ? 1 : 0) + ' 赛道卡=' + ui1.count);
 
-  // 顺序：赛道必须连续排在前，入口卡在后。分帧渲染曾把入口卡插在第 4、5 位，把赛道截断。
-  const expectedOrder = 'R'.repeat(10) + 'E'.repeat(2);
-  chk('V7b', '赛道卡连续在前、入口卡在末尾', ui1.order === expectedOrder,
+  // 顺序：赛道必须连续排列，不能被分帧渲染截断
+  const expectedOrder = 'R'.repeat(ui1.count);
+  chk('V7b', '赛道卡连续排列', ui1.order === expectedOrder,
     '实际 ' + ui1.order + '，期望 ' + expectedOrder);
 
   const badgeBad = ui1.badges.map((b, i) => (b && b.stars === b.d && b.d >= 1 && b.d <= 4 ? null : 'card' + i + '=' + JSON.stringify(b))).filter(Boolean);
@@ -268,7 +270,7 @@ try {
     };
   })()`);
   const wAfter = widthNums(ui2.widths);
-  const strictlyNarrower = wBefore.length === 10 && wAfter.length === 10
+  const strictlyNarrower = wBefore.length === r.count && wAfter.length === r.count
     && wAfter.every((w, i) => w > 0 && w < wBefore[i]);
   chk('V9', '切到大师：赛道变窄且选择已持久化',
     strictlyNarrower && ui2.storedDiff === 4 && ui2.selValue === '4',

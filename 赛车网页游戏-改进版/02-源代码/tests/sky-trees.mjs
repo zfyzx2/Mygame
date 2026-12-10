@@ -5,8 +5,8 @@
  * 覆盖：
  *   S1 天穹结构：渐变球（ShaderMaterial/BackSide/不写深度）+ 云层（带贴图、半透明）
  *   S2 主题化：渐变与太阳方向取自调色板，云层随时间漂移
- *   S3 2D 俯视隐藏天穹，同时 scene.background 仍是贴图（守住 T8 的约束）
- *   S4 树木细化：针叶 ≥45 面、阔叶 ≥80 面、接地阴影、风摆材质标记
+ *   S3 天穹在 3D 视角下可见，同时 scene.background 仍是贴图（守住 T8 的约束）
+ *   S4 树木细化：针叶 ≥45 面、阔叶 ≥80 面、风摆材质标记
  *   S5 预算不破：draw call≤12、三角面≤60k、纹理跨度≤12、几何增长≤40
  *   S6 天穹几何无 NaN
  *
@@ -89,10 +89,7 @@ const SUITE = String.raw`
     const r1 = clouds ? +clouds.rotation.y.toFixed(4) : 0;
     rec.drift = Math.abs(r1 - r0) > 1e-4;
 
-    // 2D 隐藏 + 背景贴图
-    R.setView('2d');
-    rec.hidden2d = sky ? sky.visible === false : null;
-    R.setView('3d');
+    // 天穹在 3D 视角下必须可见（2D 俯视已移除），并记录背景贴图
     rec.shown3d = sky ? sky.visible === true : null;
     rec.bgTexture = !!(R.scene.background && R.scene.background.isTexture);
 
@@ -163,10 +160,10 @@ try {
     bad2.length ? bad2.map((t) => `${t.id} top=${t.uTop}/${t.palTop} fog=${t.uHorizon}/${t.palFog} sun=${t.sunNorm} drift=${t.drift}`).join('; ')
       : `天顶/地平线分别取自 palette.skyTop 与 palette.fog，太阳方位 ${JSON.stringify(T[3].sunDir)}，云层随时间旋转`);
 
-  const bad3 = T.filter((t) => t.hidden2d !== true || t.shown3d !== true || !t.bgTexture);
-  chk('S3', '2D 隐藏天穹且背景仍是贴图', bad3.length === 0,
-    bad3.length ? bad3.map((t) => `${t.id} 2d=${t.hidden2d} 3d=${t.shown3d} bg=${t.bgTexture}`).join('; ')
-      : '2D 隐藏、3D 恢复，scene.background 仍为 Texture（不破坏场景主题的既有约束）');
+  const bad3 = T.filter((t) => t.shown3d !== true || !t.bgTexture);
+  chk('S3', '天穹在 3D 下可见且背景仍是贴图', bad3.length === 0,
+    bad3.length ? bad3.map((t) => `${t.id} 3d=${t.shown3d} bg=${t.bgTexture}`).join('; ')
+      : '天穹在 3D 下可见，scene.background 仍为 Texture（不破坏场景主题的既有约束）');
 
   // 树木只在部分地貌出现（上海/峡谷没有树），所以按「有树的赛道」判定：
   // 有针叶就必须 ≥45 面，有阔叶就必须 ≥80 面，且该赛道的树材质必须带风摆。

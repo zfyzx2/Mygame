@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 立体赛道测试：高度剖面 / 几何连续性 / 高架与隧道结构 / 车辆贴地 /
- * 立交交叉处的投影稳定性 / 坡度物理 / 2D 视图联动。
+ * 立交交叉处的投影稳定性 / 坡度物理 / 3D 视图联动。
  *
  * 核心不变量：
  *   1) 任何采样点的高度 ≥ 0，纵坡 ≤ 13%（配置器会把超标的坡自动拉长）；
@@ -182,12 +182,9 @@ const SUITE = String.raw`
       rejects: (R.player.projReject || 0) - rej0,
       y: +R.player.y.toFixed(2),
     };
-    // ---- 2D 视图隐藏洞体 ----
-    R.setView('2d');
-    const hidden2d = t.overhead ? t.overhead.visible === false : null;
-    R.setView('3d');
+    // ---- 洞体在 3D 视角下必须可见（2D 俯视已移除） ----
     const shown3d = t.overhead ? t.overhead.visible === true : null;
-    cross.hidden2d = hidden2d; cross.shown3d = shown3d;
+    cross.shown3d = shown3d;
   }
 
   return { tracks: out.tracks, cross };
@@ -265,9 +262,9 @@ try {
     `可测 ${slopeTracks.length} 条：上坡更慢 ${uphillOk.length} 条，下坡更快 ${downhillOk.length} 条` +
     (uphillOk.length ? `；例 ${uphillOk[0].id} 平 ${uphillOk[0].flatSpeed}/上 ${uphillOk[0].upSpeed} m/s` : ''));
 
-  // E7 2D 视图
-  chk('E7', '2D 俯视隐藏洞体、3D 恢复', c.hidden2d === true && c.shown3d === true,
-    `2D 隐藏=${c.hidden2d} 3D 显示=${c.shown3d}`);
+  // E7 3D 视图
+  chk('E7', '洞体在 3D 视角下保持可见', c.shown3d === true,
+    `3D 显示=${c.shown3d}`);
 
   console.log('=== 立体赛道 ===');
   let fails = 0;
