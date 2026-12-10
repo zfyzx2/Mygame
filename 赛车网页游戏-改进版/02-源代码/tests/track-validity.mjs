@@ -208,11 +208,13 @@ try {
   // ---- V7~V9 UI 层：选赛道页要真的把 9 条赛道与难度呈现出来 ----
   // 数据层合法不代表玩家看得见；这三条专门验"能看见、能分辨、能记住"。
   await ev(`document.getElementById('car-confirm').click()`);
-  // 等待分帧渲染全部完成（9 赛道卡 + 2 入口），而不是固定等 3 秒
+  // 等待分帧渲染全部完成（25 条赛道卡），而不是固定等 3 秒：
+  // 卡片由 requestIdleCallback 每批 3 张挂载，软件渲染下空闲回调很慢，
+  // 只等到 12 张就取数会读到未挂完的半成品列表。
   await waitFor(`(() => {
     const el = document.getElementById('track-list');
-    return el && el.querySelectorAll('.track-card').length >= 12;
-  })()`);
+    return el && el.querySelectorAll('.track-card').length >= ${r.count};
+  })()`, 45000);
   await sleep(200);
   const ui1 = await ev(`(() => {
     const all = Array.from(document.getElementById('track-list').children)
@@ -252,11 +254,12 @@ try {
   await ev(`(() => { const s = document.getElementById('opt-diff'); s.value = '4'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await waitFor(`(() => {
     const el = document.getElementById('track-list');
-    if (!el || el.querySelectorAll('.track-card').length < 12) return false;
+    // 同样要等 25 张卡全部重建完成，否则前后两次宽度数组长度不一致
+    if (!el || el.querySelectorAll('.track-card').length < ${r.count}) return false;
     // 等重建后的卡片确实换成了"大师"宽度，而非还是上一轮的 DOM
     const w = el.querySelector('.track-card .t-width');
     return w && /宽 (20|19|16|23|14) m/.test(w.textContent);
-  })()`);
+  })()`, 45000);
   await sleep(200);
   const ui2 = await ev(`(() => {
     const cards = Array.from(document.getElementById('track-list').children)

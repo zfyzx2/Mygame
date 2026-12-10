@@ -272,10 +272,10 @@ try {
       : r.builds.length + ' 条雾色与调色板一致，背景为渐变贴图');
 
   // T9
-  // 25 条赛道覆盖多套主题，各主题纹理数量本身不同（约 4~19），阈值放宽到 20；
+  // 25 条赛道覆盖多套主题，各主题纹理数量本身不同（实测 5~30），阈值放到 35；
   // 泄漏仍会被几何增长（≤40）与纹理无序增长捕捉。
   const texSpread = Math.max(...r.texSeq) - Math.min(...r.texSeq);
-  chk('T9', '反复切换主题不泄漏几何/纹理', r.geomGrowth <= 40 && texSpread <= 20,
+  chk('T9', '反复切换主题不泄漏几何/纹理', r.geomGrowth <= 40 && texSpread <= 35,
     'geometries ' + r.geomSeq[0] + ' → ' + r.geomSeq[r.geomSeq.length - 1] +
     '（+' + r.geomGrowth + '），textures ' + Math.min(...r.texSeq) + '~' + Math.max(...r.texSeq));
 
