@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-10T08:40:14.058Z",
+  "at": "2026-12-10T09:34:58.197Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -23,7 +23,7 @@
     ],
     [
       "src/car.js",
-      "a6a3cba26fa5bd80bf8d42b35108b935"
+      "fb476e9a5683362302057c8f09cd687d"
     ],
     [
       "src/ai.js",
@@ -66,8 +66,48 @@
       "046c1f3a032bb89930af5f04d5f0e62b"
     ],
     [
+      "vendor/models/bolide.glb",
+      "6d42fe76aec3e63e7b5b493eba3b7a25"
+    ],
+    [
+      "vendor/models/essenza.glb",
+      "5cb6cfdc1a2ef75bf46d4a3d6e819cdc"
+    ],
+    [
+      "vendor/models/fxxk.glb",
+      "79bc55023c81907c852d10fce38682a4"
+    ],
+    [
+      "vendor/models/gt3rs.glb",
+      "d0fcf185a8b86bf752605774505a260e"
+    ],
+    [
+      "vendor/models/huayrarevo.glb",
+      "ec34eba04775baed75e054a0e29d7214"
+    ],
+    [
       "vendor/models/jesko.glb",
-      "ca8361fc8f37c5fc249393adf3b8e60f"
+      "e1ca92bccca3ff55d1640309deae59a9"
+    ],
+    [
+      "vendor/models/jeskoabsolut.glb",
+      "ebb6797602fffc749ce787c3d453932b"
+    ],
+    [
+      "vendor/models/laferrari.glb",
+      "f3f5178ab1895691d24e0aa78aa06c2e"
+    ],
+    [
+      "vendor/models/sf90xx.glb",
+      "bb6719d0b98fafeb5ba123b85fd68d38"
+    ],
+    [
+      "vendor/models/u9x.glb",
+      "7dccf6ccad5ff5d8c4dc5cbba827fdac"
+    ],
+    [
+      "vendor/models/valkyrie.glb",
+      "f14c1b3c39b6f7c85b914a591ee7ccc8"
     ]
   ]
 }
