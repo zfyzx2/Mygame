@@ -697,6 +697,27 @@
     flex-direction: column; margin-top: auto; gap: 10px;
   }
   .editor-side .editor-actions button { width: 100%; }
+  .editor-style { margin: 6px 0 10px; }
+  .es-title {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: #8fb3c0; margin-bottom: 6px;
+  }
+  .es-grid {
+    max-height: 190px; overflow-y: auto; display: flex; flex-direction: column;
+    gap: 6px; padding-right: 4px;
+    scrollbar-width: thin; scrollbar-color: rgba(53, 224, 255, 0.4) transparent;
+  }
+  .es-group { font-size: 11px; color: #6f95a3; margin: 4px 0 0; }
+  .es-items { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .es-item {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    border-radius: 8px; border: 1px solid rgba(120, 200, 220, 0.16);
+    background: rgba(8, 18, 22, 0.62); color: #c8dde4;
+    font-family: inherit; font-size: 11px; text-align: left; cursor: pointer;
+  }
+  .es-item:hover { border-color: rgba(53, 224, 255, 0.5); }
+  .es-item.on { border-color: #35e0ff; box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.35); }
+  .es-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   #editor-canvas {
     display: block;
     /* width/height 均 auto + max 双约束：按内在 1000:640 比例等比缩放，
@@ -896,6 +917,12 @@
   .tname { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
   .tsub { margin-top: 5px; font-size: 12px; color: #7fa3b0; line-height: 1.5; }
   .tmeta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 11px; color: #8fb3c0; }
+  .t-style { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: #8fb3c0; }
+  .skin-btn {
+    cursor: pointer; padding: 1px 8px; border-radius: 6px; white-space: nowrap;
+    border: 1px solid rgba(143, 179, 192, 0.35); color: #9fd4e4;
+  }
+  .skin-btn:hover { color: #35e0ff; border-color: rgba(53, 224, 255, 0.5); }
   .t-diff {
     font-size: 11px; letter-spacing: 2px; color: #f5c451; margin-top: 2px;
   }
@@ -1771,6 +1798,10 @@ body:not(.touch-ui) #settings-touch { display: none; }
               </label>
               <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
             </div>
+            <div class="editor-style">
+              <div class="es-title"><span>赛道风格</span><span id="ed-style-name">默认</span></div>
+              <div class="es-grid" id="ed-style-grid"></div>
+            </div>
             <div class="panel-actions editor-actions">
               <button class="ghost" id="editor-startpick">选择起点</button>
               <button class="ghost" id="editor-clear">清除</button>
@@ -1819,7 +1850,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=01f0563e230d04ed1c66dcb41276ebb1 at=2026-12-10T13:48:34.022Z -->
+<!-- BUILD src-hash=942686a37d6d89d2e432ac8bb809de4d at=2026-12-10T14:58:16.233Z -->
 <script>
 (function(){
 'use strict';
@@ -62016,6 +62047,1833 @@ function addPrimitiveAttributes( geometry, primitiveDef, parser ) {
 return { GLTFLoader };
 })();
 
+__mods['RoomEnvironment'] = (function(){
+var { BackSide, BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, Scene } = __req('three');
+/**
+ * https://github.com/google/model-viewer/blob/master/packages/model-viewer/src/three-components/EnvironmentScene.ts
+ */
+
+
+class RoomEnvironment extends Scene {
+
+	constructor() {
+
+		super();
+
+		const geometry = new BoxGeometry();
+		geometry.deleteAttribute( 'uv' );
+
+		const roomMaterial = new MeshStandardMaterial( { side: BackSide } );
+		const boxMaterial = new MeshStandardMaterial();
+
+		const mainLight = new PointLight( 0xffffff, 900, 28, 2 );
+		mainLight.position.set( 0.418, 16.199, 0.300 );
+		this.add( mainLight );
+
+		const room = new Mesh( geometry, roomMaterial );
+		room.position.set( - 0.757, 13.219, 0.717 );
+		room.scale.set( 31.713, 28.305, 28.591 );
+		this.add( room );
+
+		const box1 = new Mesh( geometry, boxMaterial );
+		box1.position.set( - 10.906, 2.009, 1.846 );
+		box1.rotation.set( 0, - 0.195, 0 );
+		box1.scale.set( 2.328, 7.905, 4.651 );
+		this.add( box1 );
+
+		const box2 = new Mesh( geometry, boxMaterial );
+		box2.position.set( - 5.607, - 0.754, - 0.758 );
+		box2.rotation.set( 0, 0.994, 0 );
+		box2.scale.set( 1.970, 1.534, 3.955 );
+		this.add( box2 );
+
+		const box3 = new Mesh( geometry, boxMaterial );
+		box3.position.set( 6.167, 0.857, 7.803 );
+		box3.rotation.set( 0, 0.561, 0 );
+		box3.scale.set( 3.927, 6.285, 3.687 );
+		this.add( box3 );
+
+		const box4 = new Mesh( geometry, boxMaterial );
+		box4.position.set( - 2.017, 0.018, 6.124 );
+		box4.rotation.set( 0, 0.333, 0 );
+		box4.scale.set( 2.002, 4.566, 2.064 );
+		this.add( box4 );
+
+		const box5 = new Mesh( geometry, boxMaterial );
+		box5.position.set( 2.291, - 0.756, - 2.621 );
+		box5.rotation.set( 0, - 0.286, 0 );
+		box5.scale.set( 1.546, 1.552, 1.496 );
+		this.add( box5 );
+
+		const box6 = new Mesh( geometry, boxMaterial );
+		box6.position.set( - 2.193, - 0.369, - 5.547 );
+		box6.rotation.set( 0, 0.516, 0 );
+		box6.scale.set( 3.875, 3.487, 2.986 );
+		this.add( box6 );
+
+
+		// -x right
+		const light1 = new Mesh( geometry, createAreaLightMaterial( 50 ) );
+		light1.position.set( - 16.116, 14.37, 8.208 );
+		light1.scale.set( 0.1, 2.428, 2.739 );
+		this.add( light1 );
+
+		// -x left
+		const light2 = new Mesh( geometry, createAreaLightMaterial( 50 ) );
+		light2.position.set( - 16.109, 18.021, - 8.207 );
+		light2.scale.set( 0.1, 2.425, 2.751 );
+		this.add( light2 );
+
+		// +x
+		const light3 = new Mesh( geometry, createAreaLightMaterial( 17 ) );
+		light3.position.set( 14.904, 12.198, - 1.832 );
+		light3.scale.set( 0.15, 4.265, 6.331 );
+		this.add( light3 );
+
+		// +z
+		const light4 = new Mesh( geometry, createAreaLightMaterial( 43 ) );
+		light4.position.set( - 0.462, 8.89, 14.520 );
+		light4.scale.set( 4.38, 5.441, 0.088 );
+		this.add( light4 );
+
+		// -z
+		const light5 = new Mesh( geometry, createAreaLightMaterial( 20 ) );
+		light5.position.set( 3.235, 11.486, - 12.541 );
+		light5.scale.set( 2.5, 2.0, 0.1 );
+		this.add( light5 );
+
+		// +y
+		const light6 = new Mesh( geometry, createAreaLightMaterial( 100 ) );
+		light6.position.set( 0.0, 20.0, 0.0 );
+		light6.scale.set( 1.0, 0.1, 1.0 );
+		this.add( light6 );
+
+	}
+
+	dispose() {
+
+		const resources = new Set();
+
+		this.traverse( ( object ) => {
+
+			if ( object.isMesh ) {
+
+				resources.add( object.geometry );
+				resources.add( object.material );
+
+			}
+
+		} );
+
+		for ( const resource of resources ) {
+
+			resource.dispose();
+
+		}
+
+	}
+
+}
+
+function createAreaLightMaterial( intensity ) {
+
+	const material = new MeshBasicMaterial();
+	material.color.setScalar( intensity );
+	return material;
+
+}
+
+
+return { RoomEnvironment };
+})();
+
+__mods['Sky'] = (function(){
+var { BackSide, BoxGeometry, Mesh, ShaderMaterial, UniformsUtils, Vector3 } = __req('three');
+
+/**
+ * Based on "A Practical Analytic Model for Daylight"
+ * aka The Preetham Model, the de facto standard analytic skydome model
+ * https://www.researchgate.net/publication/220720443_A_Practical_Analytic_Model_for_Daylight
+ *
+ * First implemented by Simon Wallner
+ * http://simonwallner.at/project/atmospheric-scattering/
+ *
+ * Improved by Martin Upitis
+ * http://blenderartists.org/forum/showthread.php?245954-preethams-sky-impementation-HDR
+ *
+ * Three.js integration by zz85 http://twitter.com/blurspline
+*/
+
+class Sky extends Mesh {
+
+	constructor() {
+
+		const shader = Sky.SkyShader;
+
+		const material = new ShaderMaterial( {
+			name: shader.name,
+			uniforms: UniformsUtils.clone( shader.uniforms ),
+			vertexShader: shader.vertexShader,
+			fragmentShader: shader.fragmentShader,
+			side: BackSide,
+			depthWrite: false
+		} );
+
+		super( new BoxGeometry( 1, 1, 1 ), material );
+
+		this.isSky = true;
+
+	}
+
+}
+
+Sky.SkyShader = {
+
+	name: 'SkyShader',
+
+	uniforms: {
+		'turbidity': { value: 2 },
+		'rayleigh': { value: 1 },
+		'mieCoefficient': { value: 0.005 },
+		'mieDirectionalG': { value: 0.8 },
+		'sunPosition': { value: new Vector3() },
+		'up': { value: new Vector3( 0, 1, 0 ) }
+	},
+
+	vertexShader: /* glsl */`
+		uniform vec3 sunPosition;
+		uniform float rayleigh;
+		uniform float turbidity;
+		uniform float mieCoefficient;
+		uniform vec3 up;
+
+		varying vec3 vWorldPosition;
+		varying vec3 vSunDirection;
+		varying float vSunfade;
+		varying vec3 vBetaR;
+		varying vec3 vBetaM;
+		varying float vSunE;
+
+		// constants for atmospheric scattering
+		const float e = 2.71828182845904523536028747135266249775724709369995957;
+		const float pi = 3.141592653589793238462643383279502884197169;
+
+		// wavelength of used primaries, according to preetham
+		const vec3 lambda = vec3( 680E-9, 550E-9, 450E-9 );
+		// this pre-calcuation replaces older TotalRayleigh(vec3 lambda) function:
+		// (8.0 * pow(pi, 3.0) * pow(pow(n, 2.0) - 1.0, 2.0) * (6.0 + 3.0 * pn)) / (3.0 * N * pow(lambda, vec3(4.0)) * (6.0 - 7.0 * pn))
+		const vec3 totalRayleigh = vec3( 5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5 );
+
+		// mie stuff
+		// K coefficient for the primaries
+		const float v = 4.0;
+		const vec3 K = vec3( 0.686, 0.678, 0.666 );
+		// MieConst = pi * pow( ( 2.0 * pi ) / lambda, vec3( v - 2.0 ) ) * K
+		const vec3 MieConst = vec3( 1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14 );
+
+		// earth shadow hack
+		// cutoffAngle = pi / 1.95;
+		const float cutoffAngle = 1.6110731556870734;
+		const float steepness = 1.5;
+		const float EE = 1000.0;
+
+		float sunIntensity( float zenithAngleCos ) {
+			zenithAngleCos = clamp( zenithAngleCos, -1.0, 1.0 );
+			return EE * max( 0.0, 1.0 - pow( e, -( ( cutoffAngle - acos( zenithAngleCos ) ) / steepness ) ) );
+		}
+
+		vec3 totalMie( float T ) {
+			float c = ( 0.2 * T ) * 10E-18;
+			return 0.434 * c * MieConst;
+		}
+
+		void main() {
+
+			vec4 worldPosition = modelMatrix * vec4( position, 1.0 );
+			vWorldPosition = worldPosition.xyz;
+
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+			gl_Position.z = gl_Position.w; // set z to camera.far
+
+			vSunDirection = normalize( sunPosition );
+
+			vSunE = sunIntensity( dot( vSunDirection, up ) );
+
+			vSunfade = 1.0 - clamp( 1.0 - exp( ( sunPosition.y / 450000.0 ) ), 0.0, 1.0 );
+
+			float rayleighCoefficient = rayleigh - ( 1.0 * ( 1.0 - vSunfade ) );
+
+			// extinction (absorbtion + out scattering)
+			// rayleigh coefficients
+			vBetaR = totalRayleigh * rayleighCoefficient;
+
+			// mie coefficients
+			vBetaM = totalMie( turbidity ) * mieCoefficient;
+
+		}`,
+
+	fragmentShader: /* glsl */`
+		varying vec3 vWorldPosition;
+		varying vec3 vSunDirection;
+		varying float vSunfade;
+		varying vec3 vBetaR;
+		varying vec3 vBetaM;
+		varying float vSunE;
+
+		uniform float mieDirectionalG;
+		uniform vec3 up;
+
+		// constants for atmospheric scattering
+		const float pi = 3.141592653589793238462643383279502884197169;
+
+		const float n = 1.0003; // refractive index of air
+		const float N = 2.545E25; // number of molecules per unit volume for air at 288.15K and 1013mb (sea level -45 celsius)
+
+		// optical length at zenith for molecules
+		const float rayleighZenithLength = 8.4E3;
+		const float mieZenithLength = 1.25E3;
+		// 66 arc seconds -> degrees, and the cosine of that
+		const float sunAngularDiameterCos = 0.999956676946448443553574619906976478926848692873900859324;
+
+		// 3.0 / ( 16.0 * pi )
+		const float THREE_OVER_SIXTEENPI = 0.05968310365946075;
+		// 1.0 / ( 4.0 * pi )
+		const float ONE_OVER_FOURPI = 0.07957747154594767;
+
+		float rayleighPhase( float cosTheta ) {
+			return THREE_OVER_SIXTEENPI * ( 1.0 + pow( cosTheta, 2.0 ) );
+		}
+
+		float hgPhase( float cosTheta, float g ) {
+			float g2 = pow( g, 2.0 );
+			float inverse = 1.0 / pow( 1.0 - 2.0 * g * cosTheta + g2, 1.5 );
+			return ONE_OVER_FOURPI * ( ( 1.0 - g2 ) * inverse );
+		}
+
+		void main() {
+
+			vec3 direction = normalize( vWorldPosition - cameraPosition );
+
+			// optical length
+			// cutoff angle at 90 to avoid singularity in next formula.
+			float zenithAngle = acos( max( 0.0, dot( up, direction ) ) );
+			float inverse = 1.0 / ( cos( zenithAngle ) + 0.15 * pow( 93.885 - ( ( zenithAngle * 180.0 ) / pi ), -1.253 ) );
+			float sR = rayleighZenithLength * inverse;
+			float sM = mieZenithLength * inverse;
+
+			// combined extinction factor
+			vec3 Fex = exp( -( vBetaR * sR + vBetaM * sM ) );
+
+			// in scattering
+			float cosTheta = dot( direction, vSunDirection );
+
+			float rPhase = rayleighPhase( cosTheta * 0.5 + 0.5 );
+			vec3 betaRTheta = vBetaR * rPhase;
+
+			float mPhase = hgPhase( cosTheta, mieDirectionalG );
+			vec3 betaMTheta = vBetaM * mPhase;
+
+			vec3 Lin = pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * ( 1.0 - Fex ), vec3( 1.5 ) );
+			Lin *= mix( vec3( 1.0 ), pow( vSunE * ( ( betaRTheta + betaMTheta ) / ( vBetaR + vBetaM ) ) * Fex, vec3( 1.0 / 2.0 ) ), clamp( pow( 1.0 - dot( up, vSunDirection ), 5.0 ), 0.0, 1.0 ) );
+
+			// nightsky
+			float theta = acos( direction.y ); // elevation --> y-axis, [-pi/2, pi/2]
+			float phi = atan( direction.z, direction.x ); // azimuth --> x-axis [-pi/2, pi/2]
+			vec2 uv = vec2( phi, theta ) / vec2( 2.0 * pi, pi ) + vec2( 0.5, 0.0 );
+			vec3 L0 = vec3( 0.1 ) * Fex;
+
+			// composition + solar disc
+			float sundisk = smoothstep( sunAngularDiameterCos, sunAngularDiameterCos + 0.00002, cosTheta );
+			L0 += ( vSunE * 19000.0 * Fex ) * sundisk;
+
+			vec3 texColor = ( Lin + L0 ) * 0.04 + vec3( 0.0, 0.0003, 0.00075 );
+
+			vec3 retColor = pow( texColor, vec3( 1.0 / ( 1.2 + ( 1.2 * vSunfade ) ) ) );
+
+			gl_FragColor = vec4( retColor, 1.0 );
+
+			#include <tonemapping_fragment>
+			#include <colorspace_fragment>
+
+		}`
+
+};
+
+
+return { Sky };
+})();
+
+__mods['RoundedBoxGeometry'] = (function(){
+var { BoxGeometry, Vector3 } = __req('three');
+
+const _tempNormal = new Vector3();
+
+function getUv( faceDirVector, normal, uvAxis, projectionAxis, radius, sideLength ) {
+
+	const totArcLength = 2 * Math.PI * radius / 4;
+
+	// length of the planes between the arcs on each axis
+	const centerLength = Math.max( sideLength - 2 * radius, 0 );
+	const halfArc = Math.PI / 4;
+
+	// Get the vector projected onto the Y plane
+	_tempNormal.copy( normal );
+	_tempNormal[ projectionAxis ] = 0;
+	_tempNormal.normalize();
+
+	// total amount of UV space alloted to a single arc
+	const arcUvRatio = 0.5 * totArcLength / ( totArcLength + centerLength );
+
+	// the distance along one arc the point is at
+	const arcAngleRatio = 1.0 - ( _tempNormal.angleTo( faceDirVector ) / halfArc );
+
+	if ( Math.sign( _tempNormal[ uvAxis ] ) === 1 ) {
+
+		return arcAngleRatio * arcUvRatio;
+
+	} else {
+
+		// total amount of UV space alloted to the plane between the arcs
+		const lenUv = centerLength / ( totArcLength + centerLength );
+		return lenUv + arcUvRatio + arcUvRatio * ( 1.0 - arcAngleRatio );
+
+	}
+
+}
+
+class RoundedBoxGeometry extends BoxGeometry {
+
+	constructor( width = 1, height = 1, depth = 1, segments = 2, radius = 0.1 ) {
+
+		// ensure segments is odd so we have a plane connecting the rounded corners
+		segments = segments * 2 + 1;
+
+		// ensure radius isn't bigger than shortest side
+		radius = Math.min( width / 2, height / 2, depth / 2, radius );
+
+		super( 1, 1, 1, segments, segments, segments );
+
+		// if we just have one segment we're the same as a regular box
+		if ( segments === 1 ) return;
+
+		const geometry2 = this.toNonIndexed();
+
+		this.index = null;
+		this.attributes.position = geometry2.attributes.position;
+		this.attributes.normal = geometry2.attributes.normal;
+		this.attributes.uv = geometry2.attributes.uv;
+
+		//
+
+		const position = new Vector3();
+		const normal = new Vector3();
+
+		const box = new Vector3( width, height, depth ).divideScalar( 2 ).subScalar( radius );
+
+		const positions = this.attributes.position.array;
+		const normals = this.attributes.normal.array;
+		const uvs = this.attributes.uv.array;
+
+		const faceTris = positions.length / 6;
+		const faceDirVector = new Vector3();
+		const halfSegmentSize = 0.5 / segments;
+
+		for ( let i = 0, j = 0; i < positions.length; i += 3, j += 2 ) {
+
+			position.fromArray( positions, i );
+			normal.copy( position );
+			normal.x -= Math.sign( normal.x ) * halfSegmentSize;
+			normal.y -= Math.sign( normal.y ) * halfSegmentSize;
+			normal.z -= Math.sign( normal.z ) * halfSegmentSize;
+			normal.normalize();
+
+			positions[ i + 0 ] = box.x * Math.sign( position.x ) + normal.x * radius;
+			positions[ i + 1 ] = box.y * Math.sign( position.y ) + normal.y * radius;
+			positions[ i + 2 ] = box.z * Math.sign( position.z ) + normal.z * radius;
+
+			normals[ i + 0 ] = normal.x;
+			normals[ i + 1 ] = normal.y;
+			normals[ i + 2 ] = normal.z;
+
+			const side = Math.floor( i / faceTris );
+
+			switch ( side ) {
+
+				case 0: // right
+
+					// generate UVs along Z then Y
+					faceDirVector.set( 1, 0, 0 );
+					uvs[ j + 0 ] = getUv( faceDirVector, normal, 'z', 'y', radius, depth );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'z', radius, height );
+					break;
+
+				case 1: // left
+
+					// generate UVs along Z then Y
+					faceDirVector.set( - 1, 0, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'z', 'y', radius, depth );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'z', radius, height );
+					break;
+
+				case 2: // top
+
+					// generate UVs along X then Z
+					faceDirVector.set( 0, 1, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'z', radius, width );
+					uvs[ j + 1 ] = getUv( faceDirVector, normal, 'z', 'x', radius, depth );
+					break;
+
+				case 3: // bottom
+
+					// generate UVs along X then Z
+					faceDirVector.set( 0, - 1, 0 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'z', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'z', 'x', radius, depth );
+					break;
+
+				case 4: // front
+
+					// generate UVs along X then Y
+					faceDirVector.set( 0, 0, 1 );
+					uvs[ j + 0 ] = 1.0 - getUv( faceDirVector, normal, 'x', 'y', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'x', radius, height );
+					break;
+
+				case 5: // back
+
+					// generate UVs along X then Y
+					faceDirVector.set( 0, 0, - 1 );
+					uvs[ j + 0 ] = getUv( faceDirVector, normal, 'x', 'y', radius, width );
+					uvs[ j + 1 ] = 1.0 - getUv( faceDirVector, normal, 'y', 'x', radius, height );
+					break;
+
+			}
+
+		}
+
+	}
+
+}
+
+
+return { RoundedBoxGeometry };
+})();
+
+__mods['Pass'] = (function(){
+var { BufferGeometry, Float32BufferAttribute, OrthographicCamera, Mesh } = __req('three');
+
+class Pass {
+
+	constructor() {
+
+		this.isPass = true;
+
+		// if set to true, the pass is processed by the composer
+		this.enabled = true;
+
+		// if set to true, the pass indicates to swap read and write buffer after rendering
+		this.needsSwap = true;
+
+		// if set to true, the pass clears its buffer before rendering
+		this.clear = false;
+
+		// if set to true, the result of the pass is rendered to screen. This is set automatically by EffectComposer.
+		this.renderToScreen = false;
+
+	}
+
+	setSize( /* width, height */ ) {}
+
+	render( /* renderer, writeBuffer, readBuffer, deltaTime, maskActive */ ) {
+
+		console.error( 'THREE.Pass: .render() must be implemented in derived pass.' );
+
+	}
+
+	dispose() {}
+
+}
+
+// Helper for passes that need to fill the viewport with a single quad.
+
+const _camera = new OrthographicCamera( - 1, 1, 1, - 1, 0, 1 );
+
+// https://github.com/mrdoob/three.js/pull/21358
+
+class FullscreenTriangleGeometry extends BufferGeometry {
+
+	constructor() {
+
+		super();
+
+		this.setAttribute( 'position', new Float32BufferAttribute( [ - 1, 3, 0, - 1, - 1, 0, 3, - 1, 0 ], 3 ) );
+		this.setAttribute( 'uv', new Float32BufferAttribute( [ 0, 2, 0, 0, 2, 0 ], 2 ) );
+
+	}
+
+}
+
+const _geometry = new FullscreenTriangleGeometry();
+
+class FullScreenQuad {
+
+	constructor( material ) {
+
+		this._mesh = new Mesh( _geometry, material );
+
+	}
+
+	dispose() {
+
+		this._mesh.geometry.dispose();
+
+	}
+
+	render( renderer ) {
+
+		renderer.render( this._mesh, _camera );
+
+	}
+
+	get material() {
+
+		return this._mesh.material;
+
+	}
+
+	set material( value ) {
+
+		this._mesh.material = value;
+
+	}
+
+}
+
+
+return { Pass, FullScreenQuad };
+})();
+
+__mods['CopyShader'] = (function(){
+
+/**
+ * Full-screen textured quad shader
+ */
+
+const CopyShader = {
+
+	name: 'CopyShader',
+
+	uniforms: {
+
+		'tDiffuse': { value: null },
+		'opacity': { value: 1.0 }
+
+	},
+
+	vertexShader: /* glsl */`
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`,
+
+	fragmentShader: /* glsl */`
+
+		uniform float opacity;
+
+		uniform sampler2D tDiffuse;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vec4 texel = texture2D( tDiffuse, vUv );
+			gl_FragColor = opacity * texel;
+
+
+		}`
+
+};
+
+
+return { CopyShader };
+})();
+
+__mods['LuminosityHighPassShader'] = (function(){
+var { Color } = __req('three');
+
+/**
+ * Luminosity
+ * http://en.wikipedia.org/wiki/Luminosity
+ */
+
+const LuminosityHighPassShader = {
+
+	name: 'LuminosityHighPassShader',
+
+	shaderID: 'luminosityHighPass',
+
+	uniforms: {
+
+		'tDiffuse': { value: null },
+		'luminosityThreshold': { value: 1.0 },
+		'smoothWidth': { value: 1.0 },
+		'defaultColor': { value: new Color( 0x000000 ) },
+		'defaultOpacity': { value: 0.0 }
+
+	},
+
+	vertexShader: /* glsl */`
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`,
+
+	fragmentShader: /* glsl */`
+
+		uniform sampler2D tDiffuse;
+		uniform vec3 defaultColor;
+		uniform float defaultOpacity;
+		uniform float luminosityThreshold;
+		uniform float smoothWidth;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vec4 texel = texture2D( tDiffuse, vUv );
+
+			float v = luminance( texel.xyz );
+
+			vec4 outputColor = vec4( defaultColor.rgb, defaultOpacity );
+
+			float alpha = smoothstep( luminosityThreshold, luminosityThreshold + smoothWidth, v );
+
+			gl_FragColor = mix( outputColor, texel, alpha );
+
+		}`
+
+};
+
+
+return { LuminosityHighPassShader };
+})();
+
+__mods['OutputShader'] = (function(){
+
+const OutputShader = {
+
+	name: 'OutputShader',
+
+	uniforms: {
+
+		'tDiffuse': { value: null },
+		'toneMappingExposure': { value: 1 }
+
+	},
+
+	vertexShader: /* glsl */`
+		precision highp float;
+
+		uniform mat4 modelViewMatrix;
+		uniform mat4 projectionMatrix;
+
+		attribute vec3 position;
+		attribute vec2 uv;
+
+		varying vec2 vUv;
+
+		void main() {
+
+			vUv = uv;
+			gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+
+		}`,
+
+	fragmentShader: /* glsl */`
+	
+		precision highp float;
+
+		uniform sampler2D tDiffuse;
+
+		#include <tonemapping_pars_fragment>
+		#include <colorspace_pars_fragment>
+
+		varying vec2 vUv;
+
+		void main() {
+
+			gl_FragColor = texture2D( tDiffuse, vUv );
+
+			// tone mapping
+
+			#ifdef LINEAR_TONE_MAPPING
+
+				gl_FragColor.rgb = LinearToneMapping( gl_FragColor.rgb );
+
+			#elif defined( REINHARD_TONE_MAPPING )
+
+				gl_FragColor.rgb = ReinhardToneMapping( gl_FragColor.rgb );
+
+			#elif defined( CINEON_TONE_MAPPING )
+
+				gl_FragColor.rgb = CineonToneMapping( gl_FragColor.rgb );
+
+			#elif defined( ACES_FILMIC_TONE_MAPPING )
+
+				gl_FragColor.rgb = ACESFilmicToneMapping( gl_FragColor.rgb );
+
+			#elif defined( AGX_TONE_MAPPING )
+
+				gl_FragColor.rgb = AgXToneMapping( gl_FragColor.rgb );
+
+			#elif defined( NEUTRAL_TONE_MAPPING )
+
+				gl_FragColor.rgb = NeutralToneMapping( gl_FragColor.rgb );
+
+			#endif
+
+			// color space
+
+			#ifdef SRGB_TRANSFER
+
+				gl_FragColor = sRGBTransferOETF( gl_FragColor );
+
+			#endif
+
+		}`
+
+};
+
+
+return { OutputShader };
+})();
+
+__mods['ShaderPass'] = (function(){
+var { ShaderMaterial, UniformsUtils } = __req('three');
+var { Pass, FullScreenQuad } = __req('Pass');
+
+class ShaderPass extends Pass {
+
+	constructor( shader, textureID ) {
+
+		super();
+
+		this.textureID = ( textureID !== undefined ) ? textureID : 'tDiffuse';
+
+		if ( shader instanceof ShaderMaterial ) {
+
+			this.uniforms = shader.uniforms;
+
+			this.material = shader;
+
+		} else if ( shader ) {
+
+			this.uniforms = UniformsUtils.clone( shader.uniforms );
+
+			this.material = new ShaderMaterial( {
+
+				name: ( shader.name !== undefined ) ? shader.name : 'unspecified',
+				defines: Object.assign( {}, shader.defines ),
+				uniforms: this.uniforms,
+				vertexShader: shader.vertexShader,
+				fragmentShader: shader.fragmentShader
+
+			} );
+
+		}
+
+		this.fsQuad = new FullScreenQuad( this.material );
+
+	}
+
+	render( renderer, writeBuffer, readBuffer /*, deltaTime, maskActive */ ) {
+
+		if ( this.uniforms[ this.textureID ] ) {
+
+			this.uniforms[ this.textureID ].value = readBuffer.texture;
+
+		}
+
+		this.fsQuad.material = this.material;
+
+		if ( this.renderToScreen ) {
+
+			renderer.setRenderTarget( null );
+			this.fsQuad.render( renderer );
+
+		} else {
+
+			renderer.setRenderTarget( writeBuffer );
+			// TODO: Avoid using autoClear properties, see https://github.com/mrdoob/three.js/pull/15571#issuecomment-465669600
+			if ( this.clear ) renderer.clear( renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil );
+			this.fsQuad.render( renderer );
+
+		}
+
+	}
+
+	dispose() {
+
+		this.material.dispose();
+
+		this.fsQuad.dispose();
+
+	}
+
+}
+
+
+return { ShaderPass };
+})();
+
+__mods['MaskPass'] = (function(){
+var { Pass } = __req('Pass');
+
+class MaskPass extends Pass {
+
+	constructor( scene, camera ) {
+
+		super();
+
+		this.scene = scene;
+		this.camera = camera;
+
+		this.clear = true;
+		this.needsSwap = false;
+
+		this.inverse = false;
+
+	}
+
+	render( renderer, writeBuffer, readBuffer /*, deltaTime, maskActive */ ) {
+
+		const context = renderer.getContext();
+		const state = renderer.state;
+
+		// don't update color or depth
+
+		state.buffers.color.setMask( false );
+		state.buffers.depth.setMask( false );
+
+		// lock buffers
+
+		state.buffers.color.setLocked( true );
+		state.buffers.depth.setLocked( true );
+
+		// set up stencil
+
+		let writeValue, clearValue;
+
+		if ( this.inverse ) {
+
+			writeValue = 0;
+			clearValue = 1;
+
+		} else {
+
+			writeValue = 1;
+			clearValue = 0;
+
+		}
+
+		state.buffers.stencil.setTest( true );
+		state.buffers.stencil.setOp( context.REPLACE, context.REPLACE, context.REPLACE );
+		state.buffers.stencil.setFunc( context.ALWAYS, writeValue, 0xffffffff );
+		state.buffers.stencil.setClear( clearValue );
+		state.buffers.stencil.setLocked( true );
+
+		// draw into the stencil buffer
+
+		renderer.setRenderTarget( readBuffer );
+		if ( this.clear ) renderer.clear();
+		renderer.render( this.scene, this.camera );
+
+		renderer.setRenderTarget( writeBuffer );
+		if ( this.clear ) renderer.clear();
+		renderer.render( this.scene, this.camera );
+
+		// unlock color and depth buffer and make them writable for subsequent rendering/clearing
+
+		state.buffers.color.setLocked( false );
+		state.buffers.depth.setLocked( false );
+
+		state.buffers.color.setMask( true );
+		state.buffers.depth.setMask( true );
+
+		// only render where stencil is set to 1
+
+		state.buffers.stencil.setLocked( false );
+		state.buffers.stencil.setFunc( context.EQUAL, 1, 0xffffffff ); // draw if == 1
+		state.buffers.stencil.setOp( context.KEEP, context.KEEP, context.KEEP );
+		state.buffers.stencil.setLocked( true );
+
+	}
+
+}
+
+class ClearMaskPass extends Pass {
+
+	constructor() {
+
+		super();
+
+		this.needsSwap = false;
+
+	}
+
+	render( renderer /*, writeBuffer, readBuffer, deltaTime, maskActive */ ) {
+
+		renderer.state.buffers.stencil.setLocked( false );
+		renderer.state.buffers.stencil.setTest( false );
+
+	}
+
+}
+
+
+return { MaskPass, ClearMaskPass };
+})();
+
+__mods['RenderPass'] = (function(){
+var { Color } = __req('three');
+var { Pass } = __req('Pass');
+
+class RenderPass extends Pass {
+
+	constructor( scene, camera, overrideMaterial = null, clearColor = null, clearAlpha = null ) {
+
+		super();
+
+		this.scene = scene;
+		this.camera = camera;
+
+		this.overrideMaterial = overrideMaterial;
+
+		this.clearColor = clearColor;
+		this.clearAlpha = clearAlpha;
+
+		this.clear = true;
+		this.clearDepth = false;
+		this.needsSwap = false;
+		this._oldClearColor = new Color();
+
+	}
+
+	render( renderer, writeBuffer, readBuffer /*, deltaTime, maskActive */ ) {
+
+		const oldAutoClear = renderer.autoClear;
+		renderer.autoClear = false;
+
+		let oldClearAlpha, oldOverrideMaterial;
+
+		if ( this.overrideMaterial !== null ) {
+
+			oldOverrideMaterial = this.scene.overrideMaterial;
+
+			this.scene.overrideMaterial = this.overrideMaterial;
+
+		}
+
+		if ( this.clearColor !== null ) {
+
+			renderer.getClearColor( this._oldClearColor );
+			renderer.setClearColor( this.clearColor, renderer.getClearAlpha() );
+
+		}
+
+		if ( this.clearAlpha !== null ) {
+
+			oldClearAlpha = renderer.getClearAlpha();
+			renderer.setClearAlpha( this.clearAlpha );
+
+		}
+
+		if ( this.clearDepth == true ) {
+
+			renderer.clearDepth();
+
+		}
+
+		renderer.setRenderTarget( this.renderToScreen ? null : readBuffer );
+
+		if ( this.clear === true ) {
+
+			// TODO: Avoid using autoClear properties, see https://github.com/mrdoob/three.js/pull/15571#issuecomment-465669600
+			renderer.clear( renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil );
+
+		}
+
+		renderer.render( this.scene, this.camera );
+
+		// restore
+
+		if ( this.clearColor !== null ) {
+
+			renderer.setClearColor( this._oldClearColor );
+
+		}
+
+		if ( this.clearAlpha !== null ) {
+
+			renderer.setClearAlpha( oldClearAlpha );
+
+		}
+
+		if ( this.overrideMaterial !== null ) {
+
+			this.scene.overrideMaterial = oldOverrideMaterial;
+
+		}
+
+		renderer.autoClear = oldAutoClear;
+
+	}
+
+}
+
+
+return { RenderPass };
+})();
+
+__mods['UnrealBloomPass'] = (function(){
+var { AdditiveBlending, Color, HalfFloatType, MeshBasicMaterial, ShaderMaterial, UniformsUtils, Vector2, Vector3, WebGLRenderTarget } = __req('three');
+var { Pass, FullScreenQuad } = __req('Pass');
+var { CopyShader } = __req('CopyShader');
+var { LuminosityHighPassShader } = __req('LuminosityHighPassShader');
+
+/**
+ * UnrealBloomPass is inspired by the bloom pass of Unreal Engine. It creates a
+ * mip map chain of bloom textures and blurs them with different radii. Because
+ * of the weighted combination of mips, and because larger blurs are done on
+ * higher mips, this effect provides good quality and performance.
+ *
+ * Reference:
+ * - https://docs.unrealengine.com/latest/INT/Engine/Rendering/PostProcessEffects/Bloom/
+ */
+class UnrealBloomPass extends Pass {
+
+	constructor( resolution, strength, radius, threshold ) {
+
+		super();
+
+		this.strength = ( strength !== undefined ) ? strength : 1;
+		this.radius = radius;
+		this.threshold = threshold;
+		this.resolution = ( resolution !== undefined ) ? new Vector2( resolution.x, resolution.y ) : new Vector2( 256, 256 );
+
+		// create color only once here, reuse it later inside the render function
+		this.clearColor = new Color( 0, 0, 0 );
+
+		// render targets
+		this.renderTargetsHorizontal = [];
+		this.renderTargetsVertical = [];
+		this.nMips = 5;
+		let resx = Math.round( this.resolution.x / 2 );
+		let resy = Math.round( this.resolution.y / 2 );
+
+		this.renderTargetBright = new WebGLRenderTarget( resx, resy, { type: HalfFloatType } );
+		this.renderTargetBright.texture.name = 'UnrealBloomPass.bright';
+		this.renderTargetBright.texture.generateMipmaps = false;
+
+		for ( let i = 0; i < this.nMips; i ++ ) {
+
+			const renderTargetHorizontal = new WebGLRenderTarget( resx, resy, { type: HalfFloatType } );
+
+			renderTargetHorizontal.texture.name = 'UnrealBloomPass.h' + i;
+			renderTargetHorizontal.texture.generateMipmaps = false;
+
+			this.renderTargetsHorizontal.push( renderTargetHorizontal );
+
+			const renderTargetVertical = new WebGLRenderTarget( resx, resy, { type: HalfFloatType } );
+
+			renderTargetVertical.texture.name = 'UnrealBloomPass.v' + i;
+			renderTargetVertical.texture.generateMipmaps = false;
+
+			this.renderTargetsVertical.push( renderTargetVertical );
+
+			resx = Math.round( resx / 2 );
+
+			resy = Math.round( resy / 2 );
+
+		}
+
+		// luminosity high pass material
+
+		const highPassShader = LuminosityHighPassShader;
+		this.highPassUniforms = UniformsUtils.clone( highPassShader.uniforms );
+
+		this.highPassUniforms[ 'luminosityThreshold' ].value = threshold;
+		this.highPassUniforms[ 'smoothWidth' ].value = 0.01;
+
+		this.materialHighPassFilter = new ShaderMaterial( {
+			uniforms: this.highPassUniforms,
+			vertexShader: highPassShader.vertexShader,
+			fragmentShader: highPassShader.fragmentShader
+		} );
+
+		// gaussian blur materials
+
+		this.separableBlurMaterials = [];
+		const kernelSizeArray = [ 3, 5, 7, 9, 11 ];
+		resx = Math.round( this.resolution.x / 2 );
+		resy = Math.round( this.resolution.y / 2 );
+
+		for ( let i = 0; i < this.nMips; i ++ ) {
+
+			this.separableBlurMaterials.push( this.getSeperableBlurMaterial( kernelSizeArray[ i ] ) );
+
+			this.separableBlurMaterials[ i ].uniforms[ 'invSize' ].value = new Vector2( 1 / resx, 1 / resy );
+
+			resx = Math.round( resx / 2 );
+
+			resy = Math.round( resy / 2 );
+
+		}
+
+		// composite material
+
+		this.compositeMaterial = this.getCompositeMaterial( this.nMips );
+		this.compositeMaterial.uniforms[ 'blurTexture1' ].value = this.renderTargetsVertical[ 0 ].texture;
+		this.compositeMaterial.uniforms[ 'blurTexture2' ].value = this.renderTargetsVertical[ 1 ].texture;
+		this.compositeMaterial.uniforms[ 'blurTexture3' ].value = this.renderTargetsVertical[ 2 ].texture;
+		this.compositeMaterial.uniforms[ 'blurTexture4' ].value = this.renderTargetsVertical[ 3 ].texture;
+		this.compositeMaterial.uniforms[ 'blurTexture5' ].value = this.renderTargetsVertical[ 4 ].texture;
+		this.compositeMaterial.uniforms[ 'bloomStrength' ].value = strength;
+		this.compositeMaterial.uniforms[ 'bloomRadius' ].value = 0.1;
+
+		const bloomFactors = [ 1.0, 0.8, 0.6, 0.4, 0.2 ];
+		this.compositeMaterial.uniforms[ 'bloomFactors' ].value = bloomFactors;
+		this.bloomTintColors = [ new Vector3( 1, 1, 1 ), new Vector3( 1, 1, 1 ), new Vector3( 1, 1, 1 ), new Vector3( 1, 1, 1 ), new Vector3( 1, 1, 1 ) ];
+		this.compositeMaterial.uniforms[ 'bloomTintColors' ].value = this.bloomTintColors;
+
+		// blend material
+
+		const copyShader = CopyShader;
+
+		this.copyUniforms = UniformsUtils.clone( copyShader.uniforms );
+
+		this.blendMaterial = new ShaderMaterial( {
+			uniforms: this.copyUniforms,
+			vertexShader: copyShader.vertexShader,
+			fragmentShader: copyShader.fragmentShader,
+			blending: AdditiveBlending,
+			depthTest: false,
+			depthWrite: false,
+			transparent: true
+		} );
+
+		this.enabled = true;
+		this.needsSwap = false;
+
+		this._oldClearColor = new Color();
+		this.oldClearAlpha = 1;
+
+		this.basic = new MeshBasicMaterial();
+
+		this.fsQuad = new FullScreenQuad( null );
+
+	}
+
+	dispose() {
+
+		for ( let i = 0; i < this.renderTargetsHorizontal.length; i ++ ) {
+
+			this.renderTargetsHorizontal[ i ].dispose();
+
+		}
+
+		for ( let i = 0; i < this.renderTargetsVertical.length; i ++ ) {
+
+			this.renderTargetsVertical[ i ].dispose();
+
+		}
+
+		this.renderTargetBright.dispose();
+
+		//
+
+		for ( let i = 0; i < this.separableBlurMaterials.length; i ++ ) {
+
+			this.separableBlurMaterials[ i ].dispose();
+
+		}
+
+		this.compositeMaterial.dispose();
+		this.blendMaterial.dispose();
+		this.basic.dispose();
+
+		//
+
+		this.fsQuad.dispose();
+
+	}
+
+	setSize( width, height ) {
+
+		let resx = Math.round( width / 2 );
+		let resy = Math.round( height / 2 );
+
+		this.renderTargetBright.setSize( resx, resy );
+
+		for ( let i = 0; i < this.nMips; i ++ ) {
+
+			this.renderTargetsHorizontal[ i ].setSize( resx, resy );
+			this.renderTargetsVertical[ i ].setSize( resx, resy );
+
+			this.separableBlurMaterials[ i ].uniforms[ 'invSize' ].value = new Vector2( 1 / resx, 1 / resy );
+
+			resx = Math.round( resx / 2 );
+			resy = Math.round( resy / 2 );
+
+		}
+
+	}
+
+	render( renderer, writeBuffer, readBuffer, deltaTime, maskActive ) {
+
+		renderer.getClearColor( this._oldClearColor );
+		this.oldClearAlpha = renderer.getClearAlpha();
+		const oldAutoClear = renderer.autoClear;
+		renderer.autoClear = false;
+
+		renderer.setClearColor( this.clearColor, 0 );
+
+		if ( maskActive ) renderer.state.buffers.stencil.setTest( false );
+
+		// Render input to screen
+
+		if ( this.renderToScreen ) {
+
+			this.fsQuad.material = this.basic;
+			this.basic.map = readBuffer.texture;
+
+			renderer.setRenderTarget( null );
+			renderer.clear();
+			this.fsQuad.render( renderer );
+
+		}
+
+		// 1. Extract Bright Areas
+
+		this.highPassUniforms[ 'tDiffuse' ].value = readBuffer.texture;
+		this.highPassUniforms[ 'luminosityThreshold' ].value = this.threshold;
+		this.fsQuad.material = this.materialHighPassFilter;
+
+		renderer.setRenderTarget( this.renderTargetBright );
+		renderer.clear();
+		this.fsQuad.render( renderer );
+
+		// 2. Blur All the mips progressively
+
+		let inputRenderTarget = this.renderTargetBright;
+
+		for ( let i = 0; i < this.nMips; i ++ ) {
+
+			this.fsQuad.material = this.separableBlurMaterials[ i ];
+
+			this.separableBlurMaterials[ i ].uniforms[ 'colorTexture' ].value = inputRenderTarget.texture;
+			this.separableBlurMaterials[ i ].uniforms[ 'direction' ].value = UnrealBloomPass.BlurDirectionX;
+			renderer.setRenderTarget( this.renderTargetsHorizontal[ i ] );
+			renderer.clear();
+			this.fsQuad.render( renderer );
+
+			this.separableBlurMaterials[ i ].uniforms[ 'colorTexture' ].value = this.renderTargetsHorizontal[ i ].texture;
+			this.separableBlurMaterials[ i ].uniforms[ 'direction' ].value = UnrealBloomPass.BlurDirectionY;
+			renderer.setRenderTarget( this.renderTargetsVertical[ i ] );
+			renderer.clear();
+			this.fsQuad.render( renderer );
+
+			inputRenderTarget = this.renderTargetsVertical[ i ];
+
+		}
+
+		// Composite All the mips
+
+		this.fsQuad.material = this.compositeMaterial;
+		this.compositeMaterial.uniforms[ 'bloomStrength' ].value = this.strength;
+		this.compositeMaterial.uniforms[ 'bloomRadius' ].value = this.radius;
+		this.compositeMaterial.uniforms[ 'bloomTintColors' ].value = this.bloomTintColors;
+
+		renderer.setRenderTarget( this.renderTargetsHorizontal[ 0 ] );
+		renderer.clear();
+		this.fsQuad.render( renderer );
+
+		// Blend it additively over the input texture
+
+		this.fsQuad.material = this.blendMaterial;
+		this.copyUniforms[ 'tDiffuse' ].value = this.renderTargetsHorizontal[ 0 ].texture;
+
+		if ( maskActive ) renderer.state.buffers.stencil.setTest( true );
+
+		if ( this.renderToScreen ) {
+
+			renderer.setRenderTarget( null );
+			this.fsQuad.render( renderer );
+
+		} else {
+
+			renderer.setRenderTarget( readBuffer );
+			this.fsQuad.render( renderer );
+
+		}
+
+		// Restore renderer settings
+
+		renderer.setClearColor( this._oldClearColor, this.oldClearAlpha );
+		renderer.autoClear = oldAutoClear;
+
+	}
+
+	getSeperableBlurMaterial( kernelRadius ) {
+
+		const coefficients = [];
+
+		for ( let i = 0; i < kernelRadius; i ++ ) {
+
+			coefficients.push( 0.39894 * Math.exp( - 0.5 * i * i / ( kernelRadius * kernelRadius ) ) / kernelRadius );
+
+		}
+
+		return new ShaderMaterial( {
+
+			defines: {
+				'KERNEL_RADIUS': kernelRadius
+			},
+
+			uniforms: {
+				'colorTexture': { value: null },
+				'invSize': { value: new Vector2( 0.5, 0.5 ) }, // inverse texture size
+				'direction': { value: new Vector2( 0.5, 0.5 ) },
+				'gaussianCoefficients': { value: coefficients } // precomputed Gaussian coefficients
+			},
+
+			vertexShader:
+				`varying vec2 vUv;
+				void main() {
+					vUv = uv;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+				}`,
+
+			fragmentShader:
+				`#include <common>
+				varying vec2 vUv;
+				uniform sampler2D colorTexture;
+				uniform vec2 invSize;
+				uniform vec2 direction;
+				uniform float gaussianCoefficients[KERNEL_RADIUS];
+
+				void main() {
+					float weightSum = gaussianCoefficients[0];
+					vec3 diffuseSum = texture2D( colorTexture, vUv ).rgb * weightSum;
+					for( int i = 1; i < KERNEL_RADIUS; i ++ ) {
+						float x = float(i);
+						float w = gaussianCoefficients[i];
+						vec2 uvOffset = direction * invSize * x;
+						vec3 sample1 = texture2D( colorTexture, vUv + uvOffset ).rgb;
+						vec3 sample2 = texture2D( colorTexture, vUv - uvOffset ).rgb;
+						diffuseSum += (sample1 + sample2) * w;
+						weightSum += 2.0 * w;
+					}
+					gl_FragColor = vec4(diffuseSum/weightSum, 1.0);
+				}`
+		} );
+
+	}
+
+	getCompositeMaterial( nMips ) {
+
+		return new ShaderMaterial( {
+
+			defines: {
+				'NUM_MIPS': nMips
+			},
+
+			uniforms: {
+				'blurTexture1': { value: null },
+				'blurTexture2': { value: null },
+				'blurTexture3': { value: null },
+				'blurTexture4': { value: null },
+				'blurTexture5': { value: null },
+				'bloomStrength': { value: 1.0 },
+				'bloomFactors': { value: null },
+				'bloomTintColors': { value: null },
+				'bloomRadius': { value: 0.0 }
+			},
+
+			vertexShader:
+				`varying vec2 vUv;
+				void main() {
+					vUv = uv;
+					gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+				}`,
+
+			fragmentShader:
+				`varying vec2 vUv;
+				uniform sampler2D blurTexture1;
+				uniform sampler2D blurTexture2;
+				uniform sampler2D blurTexture3;
+				uniform sampler2D blurTexture4;
+				uniform sampler2D blurTexture5;
+				uniform float bloomStrength;
+				uniform float bloomRadius;
+				uniform float bloomFactors[NUM_MIPS];
+				uniform vec3 bloomTintColors[NUM_MIPS];
+
+				float lerpBloomFactor(const in float factor) {
+					float mirrorFactor = 1.2 - factor;
+					return mix(factor, mirrorFactor, bloomRadius);
+				}
+
+				void main() {
+					gl_FragColor = bloomStrength * ( lerpBloomFactor(bloomFactors[0]) * vec4(bloomTintColors[0], 1.0) * texture2D(blurTexture1, vUv) +
+						lerpBloomFactor(bloomFactors[1]) * vec4(bloomTintColors[1], 1.0) * texture2D(blurTexture2, vUv) +
+						lerpBloomFactor(bloomFactors[2]) * vec4(bloomTintColors[2], 1.0) * texture2D(blurTexture3, vUv) +
+						lerpBloomFactor(bloomFactors[3]) * vec4(bloomTintColors[3], 1.0) * texture2D(blurTexture4, vUv) +
+						lerpBloomFactor(bloomFactors[4]) * vec4(bloomTintColors[4], 1.0) * texture2D(blurTexture5, vUv) );
+				}`
+		} );
+
+	}
+
+}
+
+UnrealBloomPass.BlurDirectionX = new Vector2( 1.0, 0.0 );
+UnrealBloomPass.BlurDirectionY = new Vector2( 0.0, 1.0 );
+
+
+return { UnrealBloomPass };
+})();
+
+__mods['OutputPass'] = (function(){
+var { ColorManagement, RawShaderMaterial, UniformsUtils, LinearToneMapping, ReinhardToneMapping, CineonToneMapping, AgXToneMapping, ACESFilmicToneMapping, NeutralToneMapping, SRGBTransfer } = __req('three');
+var { Pass, FullScreenQuad } = __req('Pass');
+var { OutputShader } = __req('OutputShader');
+
+class OutputPass extends Pass {
+
+	constructor() {
+
+		super();
+
+		//
+
+		const shader = OutputShader;
+
+		this.uniforms = UniformsUtils.clone( shader.uniforms );
+
+		this.material = new RawShaderMaterial( {
+			name: shader.name,
+			uniforms: this.uniforms,
+			vertexShader: shader.vertexShader,
+			fragmentShader: shader.fragmentShader
+		} );
+
+		this.fsQuad = new FullScreenQuad( this.material );
+
+		// internal cache
+
+		this._outputColorSpace = null;
+		this._toneMapping = null;
+
+	}
+
+	render( renderer, writeBuffer, readBuffer/*, deltaTime, maskActive */ ) {
+
+		this.uniforms[ 'tDiffuse' ].value = readBuffer.texture;
+		this.uniforms[ 'toneMappingExposure' ].value = renderer.toneMappingExposure;
+
+		// rebuild defines if required
+
+		if ( this._outputColorSpace !== renderer.outputColorSpace || this._toneMapping !== renderer.toneMapping ) {
+
+			this._outputColorSpace = renderer.outputColorSpace;
+			this._toneMapping = renderer.toneMapping;
+
+			this.material.defines = {};
+
+			if ( ColorManagement.getTransfer( this._outputColorSpace ) === SRGBTransfer ) this.material.defines.SRGB_TRANSFER = '';
+
+			if ( this._toneMapping === LinearToneMapping ) this.material.defines.LINEAR_TONE_MAPPING = '';
+			else if ( this._toneMapping === ReinhardToneMapping ) this.material.defines.REINHARD_TONE_MAPPING = '';
+			else if ( this._toneMapping === CineonToneMapping ) this.material.defines.CINEON_TONE_MAPPING = '';
+			else if ( this._toneMapping === ACESFilmicToneMapping ) this.material.defines.ACES_FILMIC_TONE_MAPPING = '';
+			else if ( this._toneMapping === AgXToneMapping ) this.material.defines.AGX_TONE_MAPPING = '';
+			else if ( this._toneMapping === NeutralToneMapping ) this.material.defines.NEUTRAL_TONE_MAPPING = '';
+
+			this.material.needsUpdate = true;
+
+		}
+
+		//
+
+		if ( this.renderToScreen === true ) {
+
+			renderer.setRenderTarget( null );
+			this.fsQuad.render( renderer );
+
+		} else {
+
+			renderer.setRenderTarget( writeBuffer );
+			if ( this.clear ) renderer.clear( renderer.autoClearColor, renderer.autoClearDepth, renderer.autoClearStencil );
+			this.fsQuad.render( renderer );
+
+		}
+
+	}
+
+	dispose() {
+
+		this.material.dispose();
+		this.fsQuad.dispose();
+
+	}
+
+}
+
+
+return { OutputPass };
+})();
+
+__mods['EffectComposer'] = (function(){
+var { Clock, HalfFloatType, NoBlending, Vector2, WebGLRenderTarget } = __req('three');
+var { CopyShader } = __req('CopyShader');
+var { ShaderPass } = __req('ShaderPass');
+var { MaskPass } = __req('MaskPass');
+var { ClearMaskPass } = __req('MaskPass');
+
+class EffectComposer {
+
+	constructor( renderer, renderTarget ) {
+
+		this.renderer = renderer;
+
+		this._pixelRatio = renderer.getPixelRatio();
+
+		if ( renderTarget === undefined ) {
+
+			const size = renderer.getSize( new Vector2() );
+			this._width = size.width;
+			this._height = size.height;
+
+			renderTarget = new WebGLRenderTarget( this._width * this._pixelRatio, this._height * this._pixelRatio, { type: HalfFloatType } );
+			renderTarget.texture.name = 'EffectComposer.rt1';
+
+		} else {
+
+			this._width = renderTarget.width;
+			this._height = renderTarget.height;
+
+		}
+
+		this.renderTarget1 = renderTarget;
+		this.renderTarget2 = renderTarget.clone();
+		this.renderTarget2.texture.name = 'EffectComposer.rt2';
+
+		this.writeBuffer = this.renderTarget1;
+		this.readBuffer = this.renderTarget2;
+
+		this.renderToScreen = true;
+
+		this.passes = [];
+
+		this.copyPass = new ShaderPass( CopyShader );
+		this.copyPass.material.blending = NoBlending;
+
+		this.clock = new Clock();
+
+	}
+
+	swapBuffers() {
+
+		const tmp = this.readBuffer;
+		this.readBuffer = this.writeBuffer;
+		this.writeBuffer = tmp;
+
+	}
+
+	addPass( pass ) {
+
+		this.passes.push( pass );
+		pass.setSize( this._width * this._pixelRatio, this._height * this._pixelRatio );
+
+	}
+
+	insertPass( pass, index ) {
+
+		this.passes.splice( index, 0, pass );
+		pass.setSize( this._width * this._pixelRatio, this._height * this._pixelRatio );
+
+	}
+
+	removePass( pass ) {
+
+		const index = this.passes.indexOf( pass );
+
+		if ( index !== - 1 ) {
+
+			this.passes.splice( index, 1 );
+
+		}
+
+	}
+
+	isLastEnabledPass( passIndex ) {
+
+		for ( let i = passIndex + 1; i < this.passes.length; i ++ ) {
+
+			if ( this.passes[ i ].enabled ) {
+
+				return false;
+
+			}
+
+		}
+
+		return true;
+
+	}
+
+	render( deltaTime ) {
+
+		// deltaTime value is in seconds
+
+		if ( deltaTime === undefined ) {
+
+			deltaTime = this.clock.getDelta();
+
+		}
+
+		const currentRenderTarget = this.renderer.getRenderTarget();
+
+		let maskActive = false;
+
+		for ( let i = 0, il = this.passes.length; i < il; i ++ ) {
+
+			const pass = this.passes[ i ];
+
+			if ( pass.enabled === false ) continue;
+
+			pass.renderToScreen = ( this.renderToScreen && this.isLastEnabledPass( i ) );
+			pass.render( this.renderer, this.writeBuffer, this.readBuffer, deltaTime, maskActive );
+
+			if ( pass.needsSwap ) {
+
+				if ( maskActive ) {
+
+					const context = this.renderer.getContext();
+					const stencil = this.renderer.state.buffers.stencil;
+
+					//context.stencilFunc( context.NOTEQUAL, 1, 0xffffffff );
+					stencil.setFunc( context.NOTEQUAL, 1, 0xffffffff );
+
+					this.copyPass.render( this.renderer, this.writeBuffer, this.readBuffer, deltaTime );
+
+					//context.stencilFunc( context.EQUAL, 1, 0xffffffff );
+					stencil.setFunc( context.EQUAL, 1, 0xffffffff );
+
+				}
+
+				this.swapBuffers();
+
+			}
+
+			if ( MaskPass !== undefined ) {
+
+				if ( pass instanceof MaskPass ) {
+
+					maskActive = true;
+
+				} else if ( pass instanceof ClearMaskPass ) {
+
+					maskActive = false;
+
+				}
+
+			}
+
+		}
+
+		this.renderer.setRenderTarget( currentRenderTarget );
+
+	}
+
+	reset( renderTarget ) {
+
+		if ( renderTarget === undefined ) {
+
+			const size = this.renderer.getSize( new Vector2() );
+			this._pixelRatio = this.renderer.getPixelRatio();
+			this._width = size.width;
+			this._height = size.height;
+
+			renderTarget = this.renderTarget1.clone();
+			renderTarget.setSize( this._width * this._pixelRatio, this._height * this._pixelRatio );
+
+		}
+
+		this.renderTarget1.dispose();
+		this.renderTarget2.dispose();
+		this.renderTarget1 = renderTarget;
+		this.renderTarget2 = renderTarget.clone();
+
+		this.writeBuffer = this.renderTarget1;
+		this.readBuffer = this.renderTarget2;
+
+	}
+
+	setSize( width, height ) {
+
+		this._width = width;
+		this._height = height;
+
+		const effectiveWidth = this._width * this._pixelRatio;
+		const effectiveHeight = this._height * this._pixelRatio;
+
+		this.renderTarget1.setSize( effectiveWidth, effectiveHeight );
+		this.renderTarget2.setSize( effectiveWidth, effectiveHeight );
+
+		for ( let i = 0; i < this.passes.length; i ++ ) {
+
+			this.passes[ i ].setSize( effectiveWidth, effectiveHeight );
+
+		}
+
+	}
+
+	setPixelRatio( pixelRatio ) {
+
+		this._pixelRatio = pixelRatio;
+
+		this.setSize( this._width, this._height );
+
+	}
+
+	dispose() {
+
+		this.renderTarget1.dispose();
+		this.renderTarget2.dispose();
+
+		this.copyPass.dispose();
+
+	}
+
+}
+
+
+return { EffectComposer };
+})();
+
 __mods['scenery'] = (function(){
 var THREE = __req('three');
 
@@ -62070,6 +63928,11 @@ function rgb(hex) {
   c = { r: t.r, g: t.g, b: t.b };
   COLOR_CACHE.set(hex, c);
   return c;
+}
+
+// '#rrggbb' + alpha → rgba() 字符串（Canvas 纹理叠加用）
+function withAlpha(hex, a) {
+  return `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 }
 
 /** 与 THREE 的 rotation.y 同向：yaw = -heading 时局部 +x 对齐赛道切线 */
@@ -62237,8 +64100,17 @@ const KEYWORDS = [
   [/山脊|山道|山地|森林|纽博格林|斯帕|托斯卡纳|过山车/, 'ridge'],
 ];
 
+// 风格库由 track.js 注册（styles.js 依赖本文件的 PALETTES，不能反向 import）
+let styleBiomeResolver = null;
+function setStyleResolver(fn) { styleBiomeResolver = fn; }
+
 function resolveTheme(def) {
   if (!def) return 'park';
+  // 优先级：style > theme > ID_THEME > 名称关键词 > park（无 style 的老存档行为不变）
+  if (def.style && typeof styleBiomeResolver === 'function') {
+    const biome = styleBiomeResolver(def.style);
+    if (biome && PALETTES[biome]) return biome;
+  }
   if (def.theme && PALETTES[def.theme]) return def.theme;
   const id = String(def.id || '');
   if (ID_THEME[id]) return ID_THEME[id];
@@ -62319,6 +64191,29 @@ function themeGroundTexture(key) {
     }
     ctx.putImageData(img, 0, 0);
 
+    // 天空色对称渐变：两端 alpha 归零，中间最亮，保证 RepeatWrapping 无缝
+    const skyGlow = ctx.createLinearGradient(0, 0, 0, S);
+    skyGlow.addColorStop(0, withAlpha(pal.skyHorizon, 0));
+    skyGlow.addColorStop(0.5, withAlpha(pal.skyHorizon, 0.1));
+    skyGlow.addColorStop(1, withAlpha(pal.skyHorizon, 0));
+    ctx.fillStyle = skyGlow;
+    ctx.fillRect(0, 0, S, S);
+
+    // 低对比反射带：一条冷白高光、一条暗湿带，只做明暗层次不抢路面
+    const sheen = ctx.createLinearGradient(0, S * 0.28, 0, S * 0.72);
+    sheen.addColorStop(0, withAlpha(pal.skyBottom, 0));
+    sheen.addColorStop(0.5, withAlpha(pal.skyBottom, 0.06));
+    sheen.addColorStop(1, withAlpha(pal.skyBottom, 0));
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, S * 0.28, S, S * 0.44);
+
+    const damp = ctx.createLinearGradient(0, S * 0.06, 0, S * 0.34);
+    damp.addColorStop(0, 'rgba(0,0,0,0)');
+    damp.addColorStop(0.5, 'rgba(0,0,0,0.05)');
+    damp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = damp;
+    ctx.fillRect(0, S * 0.06, S, S * 0.28);
+
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -62369,7 +64264,8 @@ function sceneExtent(track) {
 }
 
 function applyThemeEnvironment(scene, track, key) {
-  const pal = themePalette(key);
+  // 风格调色板优先：同一 biome 的 54 套风格靠 palette 区分太阳/雾/天穹氛围
+  const pal = (track && track.palette) || themePalette(key);
   const b = track.bounds;
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1200;
   scene.background = themeSkyTexture(key);
@@ -63893,7 +65789,8 @@ function buildScenery(track, key) {
   const ctx = makeCtx(track);
   const theme = key && BUILDERS[key] ? key : ctx.theme;
   ctx.theme = theme;
-  ctx.pal = themePalette(theme);
+  // 风格调色板优先，保证景物/天穹与赛道路缘、雾色同源
+  ctx.pal = (track && track.palette) || themePalette(theme);
   const group = new THREE.Group();
   group.name = 'scenery';
 
@@ -63959,12 +65856,342 @@ function buildScenery(track, key) {
   };
 }
 
-return { THEME_KEYS, resolveTheme, themePalette, themeGroundTexture, themeSkyTexture, sceneExtent, applyThemeEnvironment, buildScenery };
+return { THEME_KEYS, PALETTES, setStyleResolver, resolveTheme, themePalette, themeGroundTexture, themeSkyTexture, sceneExtent, applyThemeEnvironment, buildScenery };
+})();
+
+__mods['styles'] = (function(){
+var { PALETTES } = __req('scenery');
+
+/**
+ * 风格库：54 条预设风格，纯数据，不含任何运行时外部资源。
+ *
+ * 每条风格：
+ *   id      稳定标识（存档/哈希映射用，禁止改名）
+ *   name    展示名
+ *   series  所属系列（六大系列分组用）
+ *   biome   地貌类型，必须是 scenery.js 现有 8 个 BUILDERS 之一
+ *   palette 完整调色板 = 该地貌基础调色板 + 本风格色值覆盖
+ *   time    时段：dawn | noon | dusk | night
+ *   weather 天气：clear | cloudy | rain | snow | fog | sand | storm
+ *   decor   装饰标签（仅字符串，供后续按需取用；本层不新增景物 builder）
+ *
+ * 色值全部写成常量，时间/天气的氛围通过调色板烘焙（夜间压暗、沙尘偏黄等），
+ * 不依赖任何联网贴图或照片。
+ */
+
+const STYLE_SERIES = [
+  { id: 'nature', name: '自然地貌' },
+  { id: 'city', name: '城市街道' },
+  { id: 'pro', name: '专业赛道' },
+  { id: 'time', name: '时段天气' },
+  { id: 'fantasy', name: '主题幻想' },
+  { id: 'landmark', name: '地域地标' },
+];
+
+function mk(id, name, series, biome, time, weather, decor, overrides) {
+  return {
+    id,
+    name,
+    series,
+    biome,
+    time,
+    weather,
+    decor,
+    palette: Object.assign({}, PALETTES[biome], overrides || {}),
+  };
+}
+
+const STYLES = [
+  // ---------------- 自然地貌 10 ----------------
+  mk('nat-alpine-dawn', '高山晨雾', 'nature', 'alpine', 'dawn', 'fog', ['pines', 'peaks'], {
+    skyTop: '#2a4f78', skyHorizon: '#d9e6ee', skyBottom: '#eef4f7', fog: '#d9e6ee',
+    ground: '#6f7a48', groundAlt: '#657040', accent: '#8f4a33',
+  }),
+  mk('nat-desert-noon', '沙海烈日', 'nature', 'desert', 'noon', 'clear', ['dunes', 'cacti'], {
+    skyTop: '#3a6f9e', skyHorizon: '#f2dcb0', skyBottom: '#f7e9cc', fog: '#f2dcb0',
+    ground: '#a98d5e', groundAlt: '#9c8154', groundGrain: 16, sunColor: '#fff0ce', accent: '#c0563a',
+  }),
+  mk('nat-canyon-dusk', '峡谷赤岩', 'nature', 'canyon', 'dusk', 'clear', ['mesas', 'cacti'], {
+    skyTop: '#5a3f5e', skyHorizon: '#f0b07a', skyBottom: '#f6c9a0', fog: '#e8b088',
+    ground: '#8a5c46', groundAlt: '#7a513f', sun: [160, 18], sunColor: '#ffc288', accent: '#d2693f',
+  }),
+  mk('nat-harbor-dawn', '海岸黎明', 'nature', 'harbor', 'dawn', 'clear', ['cranes', 'water'], {
+    skyTop: '#3c5f80', skyHorizon: '#e7d9c8', skyBottom: '#f2e8dc', fog: '#e7d9c8',
+    ground: '#6b6f66', groundAlt: '#5f645c', water: '#3d6b80', accent: '#c2683f',
+  }),
+  mk('nat-ridge-summer', '山脊林道', 'nature', 'ridge', 'noon', 'cloudy', ['pines', 'rock'], {
+    skyTop: '#3a6a96', skyHorizon: '#d8e4ea', skyBottom: '#e9f0f4', fog: '#d8e4ea',
+    ground: '#4d6b3f', groundAlt: '#446039', foliage: '#2e5435', accent: '#a85a3a',
+  }),
+  mk('nat-park-spring', '春日草原', 'nature', 'park', 'noon', 'clear', ['trees', 'flowers'], {
+    skyTop: '#3d7ab4', skyHorizon: '#dcecf6', skyBottom: '#edf5fa', fog: '#dcecf6',
+    ground: '#4f7a3e', groundAlt: '#477039', accent: '#c94f3d',
+  }),
+  mk('nat-glacier', '冰川雪原', 'nature', 'alpine', 'noon', 'clear', ['snow', 'peaks'], {
+    skyTop: '#3f76ad', skyHorizon: '#dcecf7', skyBottom: '#f0f7fc', fog: '#dcecf7',
+    ground: '#c9d6de', groundAlt: '#bccad4', groundGrain: 8, snow: '#f5fafd', accent: '#3f7fa8',
+  }),
+  mk('nat-volcano', '火山荒原', 'nature', 'desert', 'dusk', 'cloudy', ['volcano', 'ash'], {
+    skyTop: '#4a3348', skyHorizon: '#c98a6a', skyBottom: '#d9a184', fog: '#b98267',
+    ground: '#5a4a44', groundAlt: '#4f4038', sun: [150, 16], sunColor: '#f0a070', accent: '#e05a2a',
+  }),
+  mk('nat-wetland', '湿地晨雾', 'nature', 'harbor', 'dawn', 'fog', ['reeds', 'water'], {
+    skyTop: '#55707c', skyHorizon: '#cfdcdd', skyBottom: '#e2ebeb', fog: '#cfdcdd',
+    ground: '#5c6b52', groundAlt: '#535f4a', water: '#4a6f76', accent: '#9a6b46',
+  }),
+  mk('nat-autumn', '森林秋色', 'nature', 'ridge', 'dusk', 'cloudy', ['maples', 'pines'], {
+    skyTop: '#4c5f80', skyHorizon: '#e6c39a', skyBottom: '#f0d7b8', fog: '#e2c3a0',
+    ground: '#6b5a38', groundAlt: '#5f5032', foliage: '#8a5a2a', foliageDark: '#6a4420', accent: '#c1652f',
+  }),
+
+  // ---------------- 城市街道 10 ----------------
+  mk('city-shanghai-night', '上海外滩夜', 'city', 'shanghai', 'night', 'clear', ['towers', 'neon'], {
+    skyTop: '#0d1a2e', skyHorizon: '#243a55', skyBottom: '#31485f', fog: '#243a55',
+    ground: '#3a3f45', groundAlt: '#343a40', structure: '#8fa1b5', structureDark: '#5d6c7e', accent: '#e04a3a',
+  }),
+  mk('city-tokyo-neon', '东京霓虹夜', 'city', 'shanghai', 'night', 'rain', ['neon', 'billboards'], {
+    skyTop: '#1a1230', skyHorizon: '#3a2a55', skyBottom: '#4a3568', fog: '#33285a',
+    ground: '#33303a', groundAlt: '#2d2a34', accent: '#ff4fa0',
+  }),
+  mk('city-nyc-dusk', '纽约黄昏', 'city', 'shanghai', 'dusk', 'cloudy', ['towers', 'billboards'], {
+    skyTop: '#3b4668', skyHorizon: '#e3a878', skyBottom: '#f0c49a', fog: '#d9a884',
+    ground: '#42454a', groundAlt: '#3b3e43', accent: '#d8582e',
+  }),
+  mk('city-hk-harbor', '香港维港夜', 'city', 'harbor', 'night', 'clear', ['skyline', 'water'], {
+    skyTop: '#101c30', skyHorizon: '#22384f', skyBottom: '#2f455c', fog: '#22384f',
+    ground: '#394049', groundAlt: '#333941', water: '#26506a', accent: '#e0a030',
+  }),
+  mk('city-dubai-noon', '迪拜都市正午', 'city', 'desert', 'noon', 'clear', ['towers', 'palms'], {
+    skyTop: '#3f77ab', skyHorizon: '#f0dfc2', skyBottom: '#f7ecd8', fog: '#eadfc8',
+    ground: '#b0a184', groundAlt: '#a4967a', structure: '#dcd8cc', accent: '#c98a3a',
+  }),
+  mk('city-paris-autumn', '巴黎林荫秋', 'city', 'shanghai', 'noon', 'cloudy', ['trees', 'historic'], {
+    skyTop: '#57759a', skyHorizon: '#e2d6c4', skyBottom: '#efe6d8', fog: '#e2d6c4',
+    ground: '#6a6348', groundAlt: '#5f5940', foliage: '#8a6a32', accent: '#a85a3a',
+  }),
+  mk('city-london-fog', '伦敦雾都', 'city', 'shanghai', 'dawn', 'fog', ['historic', 'lamps'], {
+    skyTop: '#5f707c', skyHorizon: '#c9d2d5', skyBottom: '#dde4e6', fog: '#c9d2d5',
+    ground: '#4c554c', groundAlt: '#454d45', accent: '#8f4436',
+  }),
+  mk('city-singapore-dusk', '新加坡滨海', 'city', 'harbor', 'dusk', 'rain', ['palms', 'water'], {
+    skyTop: '#3d4a6a', skyHorizon: '#d9a98a', skyBottom: '#e8c2a4', fog: '#cfa88c',
+    ground: '#42564a', groundAlt: '#3b4d42', water: '#2f5c6e', accent: '#d2682f',
+  }),
+  mk('city-seoul-night', '首尔江南夜', 'city', 'shanghai', 'night', 'cloudy', ['neon', 'towers'], {
+    skyTop: '#141a2c', skyHorizon: '#2c3550', skyBottom: '#39425c', fog: '#2c3550',
+    ground: '#3a3d44', groundAlt: '#33363c', accent: '#4f8fd0',
+  }),
+  mk('city-rio-coast', '里约海岸', 'city', 'harbor', 'dusk', 'clear', ['palms', 'mountains'], {
+    skyTop: '#4a4f78', skyHorizon: '#f0a878', skyBottom: '#f7c8a0', fog: '#e8ac84',
+    ground: '#5f6a46', groundAlt: '#55603e', water: '#2f6478', accent: '#d85a3a',
+  }),
+
+  // ---------------- 专业赛道 8 ----------------
+  mk('pro-shanghai-gp', '上海国际赛车场', 'pro', 'shanghai', 'noon', 'clear', ['grandstand', 'kerbs'], {
+    accent: '#c94a3a',
+  }),
+  mk('pro-monaco', '摩纳哥街道', 'pro', 'harbor', 'noon', 'clear', ['barriers', 'yachts'], {
+    skyTop: '#3f6fa0', skyHorizon: '#dfe8ee', skyBottom: '#eef3f6', fog: '#dfe8ee',
+    ground: '#5a5f63', groundAlt: '#52575b', water: '#2f617a', accent: '#c9463a',
+  }),
+  mk('pro-silverstone', '银石赛道', 'pro', 'park', 'noon', 'cloudy', ['grandstand', 'trees'], {
+    skyTop: '#4a6d92', skyHorizon: '#d6dfe3', skyBottom: '#e6edf0', fog: '#d6dfe3', accent: '#b8452f',
+  }),
+  mk('pro-monza', '蒙扎赛道', 'pro', 'park', 'noon', 'clear', ['trees', 'grandstand'], {
+    skyTop: '#3f78b0', skyHorizon: '#dcebf5', skyBottom: '#edf5fa', fog: '#dcebf5',
+    ground: '#4a6b3a', accent: '#c43a30',
+  }),
+  mk('pro-spa', '斯帕赛道', 'pro', 'ridge', 'dawn', 'fog', ['pines', 'elevation'], {
+    skyTop: '#3c5878', skyHorizon: '#cbd8de', skyBottom: '#dde7ec', fog: '#cbd8de',
+    ground: '#435f3d', accent: '#a84a34',
+  }),
+  mk('pro-suzuka', '铃鹿赛道', 'pro', 'ridge', 'dusk', 'cloudy', ['trees', 'ferris'], {
+    skyTop: '#4a5a80', skyHorizon: '#e0b48c', skyBottom: '#efd0b0', fog: '#dbb28c',
+    ground: '#3f5a3a', accent: '#c9523a',
+  }),
+  mk('pro-nurburgring', '纽博格林', 'pro', 'ridge', 'dawn', 'rain', ['pines', 'fog'], {
+    skyTop: '#44586e', skyHorizon: '#b8c6cd', skyBottom: '#ccd8de', fog: '#b8c6cd',
+    ground: '#3c5238', accent: '#a84632',
+  }),
+  mk('pro-indy', '印第安纳波利斯', 'pro', 'stadium', 'noon', 'clear', ['oval', 'grandstand'], {
+    skyTop: '#3f78b0', skyHorizon: '#dceaf4', skyBottom: '#edf5fa', fog: '#dceaf4',
+    ground: '#5a5d52', groundAlt: '#52554b', accent: '#c9402f',
+  }),
+
+  // ---------------- 时段天气 10 ----------------
+  mk('wx-dawn', '黎明', 'time', 'park', 'dawn', 'clear', ['birds'], {
+    skyTop: '#3d5f88', skyHorizon: '#e8cdb4', skyBottom: '#f4ddc8', fog: '#e0cdb8',
+    sun: [120, 14], sunColor: '#ffd8b0', ground: '#4f6b3f', groundAlt: '#475f39', accent: '#c96a4a',
+  }),
+  mk('wx-noon', '正午', 'time', 'park', 'noon', 'clear', [], {
+    skyTop: '#2f74b0', skyHorizon: '#e2eff7', skyBottom: '#f0f7fb', fog: '#e2eff7',
+    sunColor: '#fff8e8', ground: '#4f7a3e', accent: '#c94f3d',
+  }),
+  mk('wx-dusk', '黄昏', 'time', 'park', 'dusk', 'clear', [], {
+    skyTop: '#4a4a78', skyHorizon: '#f0a878', skyBottom: '#f7c8a0', fog: '#e8ac84',
+    sun: [150, 12], sunColor: '#ffb878', ground: '#4a5f38', accent: '#d2602e',
+  }),
+  mk('wx-night', '夜晚', 'time', 'park', 'night', 'clear', ['stars'], {
+    skyTop: '#0b1526', skyHorizon: '#1b2a44', skyBottom: '#26364f', fog: '#1b2a44',
+    ground: '#27342a', groundAlt: '#222e26', structureDark: '#4a5666', accent: '#c9a03a',
+  }),
+  mk('wx-rain-night', '雨夜', 'time', 'shanghai', 'night', 'rain', ['wet', 'neon'], {
+    skyTop: '#111a2a', skyHorizon: '#243246', skyBottom: '#2f4054', fog: '#243246',
+    ground: '#2f3438', groundAlt: '#292e32', water: '#264a5c', accent: '#d04a3a',
+  }),
+  mk('wx-snow', '雪天', 'time', 'alpine', 'noon', 'snow', ['snowfall'], {
+    skyTop: '#7f93a6', skyHorizon: '#d9e2e8', skyBottom: '#e9eff3', fog: '#d9e2e8',
+    ground: '#d5e0e6', groundAlt: '#c8d4db', groundGrain: 6, snow: '#f8fbfd', accent: '#a8523a',
+  }),
+  mk('wx-fog-morning', '雾晨', 'time', 'harbor', 'dawn', 'fog', ['mist'], {
+    skyTop: '#6c7d88', skyHorizon: '#d2dcdd', skyBottom: '#e4ebeb', fog: '#d2dcdd',
+    ground: '#55604f', groundAlt: '#4d5747', accent: '#9aaaa8',
+  }),
+  mk('wx-sandstorm', '沙尘', 'time', 'desert', 'noon', 'sand', ['dust'], {
+    skyTop: '#9a7a4a', skyHorizon: '#d9b878', skyBottom: '#e8cc94', fog: '#d2ac70',
+    ground: '#a8905e', groundAlt: '#9a8354', groundGrain: 18, sunColor: '#ffe0a0', accent: '#b8562e',
+  }),
+  mk('wx-storm', '雷暴前', 'time', 'stadium', 'dusk', 'storm', ['lightning'], {
+    skyTop: '#2f3644', skyHorizon: '#5c6472', skyBottom: '#6f7784', fog: '#4f5764',
+    ground: '#42484a', groundAlt: '#3a4042', accent: '#c94a32',
+  }),
+  mk('wx-moonlight', '月光', 'time', 'ridge', 'night', 'clear', ['moon'], {
+    skyTop: '#0c1828', skyHorizon: '#1e3048', skyBottom: '#2a4058', fog: '#1e3048',
+    ground: '#26333c', groundAlt: '#202c34', foliageDark: '#1b2b24', accent: '#8fb4d8',
+  }),
+
+  // ---------------- 主题幻想 10 ----------------
+  mk('fn-cyber-city', '赛博都市', 'fantasy', 'shanghai', 'night', 'rain', ['neon', 'holo'], {
+    skyTop: '#150f33', skyHorizon: '#3a2a66', skyBottom: '#4a3980', fog: '#33265e',
+    ground: '#2c2a3c', groundAlt: '#262434', structure: '#7f6ad0', structureDark: '#4a3f86', accent: '#22e0d0',
+  }),
+  mk('fn-lava', '熔岩星球', 'fantasy', 'desert', 'noon', 'clear', ['lava', 'ash'], {
+    skyTop: '#3a1a22', skyHorizon: '#a8442a', skyBottom: '#c95a34', fog: '#943c26',
+    ground: '#4a2c26', groundAlt: '#40251f', sun: [150, 22], sunColor: '#ff9a60', accent: '#ff6a2a',
+  }),
+  mk('fn-crystal', '水晶洞窟', 'fantasy', 'alpine', 'dusk', 'clear', ['crystal'], {
+    skyTop: '#2a4a66', skyHorizon: '#8fd0dc', skyBottom: '#b6e4ec', fog: '#7cc2d0',
+    ground: '#4a6470', groundAlt: '#415a66', snow: '#cfeef4', accent: '#3fd0e0',
+  }),
+  mk('fn-cloud', '云端天空', 'fantasy', 'park', 'dawn', 'clear', ['clouds'], {
+    skyTop: '#7fb4e0', skyHorizon: '#e8f2fa', skyBottom: '#f4f8fc', fog: '#e8f2fa',
+    ground: '#c9d8e2', groundAlt: '#bccbd6', structure: '#f0f4f8', accent: '#e08a5a',
+  }),
+  mk('fn-deepsea', '深海城', 'fantasy', 'harbor', 'night', 'clear', ['bubbles'], {
+    skyTop: '#04121f', skyHorizon: '#0c2c3f', skyBottom: '#123a50', fog: '#0c2c3f',
+    ground: '#1c3a42', groundAlt: '#173239', water: '#0f4a5e', accent: '#2fd0b0',
+  }),
+  mk('fn-aurora', '极光冰原', 'fantasy', 'alpine', 'night', 'clear', ['aurora', 'snow'], {
+    skyTop: '#071626', skyHorizon: '#173a4a', skyBottom: '#1f4a56', fog: '#143340',
+    ground: '#c2d4dc', groundAlt: '#b4c8d2', snow: '#e8f6fa', accent: '#3fe0a0',
+  }),
+  mk('fn-skyislands', '漂浮群岛', 'fantasy', 'park', 'noon', 'clear', ['islands'], {
+    skyTop: '#6a8fd0', skyHorizon: '#e0def2', skyBottom: '#ece8f8', fog: '#d8d4ee',
+    ground: '#5f7060', groundAlt: '#556656', accent: '#8f6ad0',
+  }),
+  mk('fn-wasteland', '机械废土', 'fantasy', 'desert', 'dusk', 'cloudy', ['ruins', 'rust'], {
+    skyTop: '#4a3a34', skyHorizon: '#c08a5a', skyBottom: '#d6a274', fog: '#b07f54',
+    ground: '#6a5a44', groundAlt: '#5e4f3b', structure: '#8a7a62', structureDark: '#5f5344', accent: '#c96a2a',
+  }),
+  mk('fn-sakura', '樱花园', 'fantasy', 'park', 'dusk', 'clear', ['sakura'], {
+    skyTop: '#6a5a8c', skyHorizon: '#f0c0cc', skyBottom: '#f8dce4', fog: '#eac0cc',
+    ground: '#5f7048', groundAlt: '#56663f', foliage: '#d88aa0', foliageDark: '#b06a80', accent: '#e06a8a',
+  }),
+  mk('fn-orbit', '星环轨道', 'fantasy', 'ridge', 'night', 'clear', ['rings', 'stars'], {
+    skyTop: '#060e1e', skyHorizon: '#122440', skyBottom: '#1a3050', fog: '#122440',
+    ground: '#2a3040', groundAlt: '#242a38', rock: '#5a6274', rockDark: '#424a5a', accent: '#5fa8e0',
+  }),
+
+  // ---------------- 地域地标 6 ----------------
+  mk('lm-greatwall', '长城', 'landmark', 'ridge', 'dawn', 'clear', ['wall', 'mountains'], {
+    skyTop: '#3d5f80', skyHorizon: '#e0d4be', skyBottom: '#f0e4d0', fog: '#d8ccb8',
+    ground: '#5f6a48', groundAlt: '#56613f', structure: '#b0a48c', structureDark: '#7f7462', accent: '#a8523a',
+  }),
+  mk('lm-pyramid', '金字塔', 'landmark', 'desert', 'dusk', 'clear', ['pyramid', 'dunes'], {
+    skyTop: '#4a3f6a', skyHorizon: '#f0b878', skyBottom: '#f8cc98', fog: '#e8ac74',
+    sun: [155, 12], sunColor: '#ffc088', ground: '#b09464', groundAlt: '#a2865a', accent: '#b8602e',
+  }),
+  mk('lm-eiffel', '埃菲尔铁塔', 'landmark', 'shanghai', 'dusk', 'cloudy', ['tower', 'trees'], {
+    skyTop: '#4a5478', skyHorizon: '#e0b08c', skyBottom: '#f0c8a8', fog: '#d8b090',
+    ground: '#5a6048', groundAlt: '#525840', structure: '#8a7a62', structureDark: '#5f5344', accent: '#a85a3a',
+  }),
+  mk('lm-liberty', '自由女神', 'landmark', 'harbor', 'dawn', 'clear', ['statue', 'water'], {
+    skyTop: '#3f5f84', skyHorizon: '#e0d8c8', skyBottom: '#f0e8dc', fog: '#d8d0c0',
+    water: '#2f5c74', ground: '#5f6458', groundAlt: '#565b50', accent: '#3f8a6a',
+  }),
+  mk('lm-fuji', '富士山', 'landmark', 'alpine', 'dawn', 'clear', ['volcano', 'snow'], {
+    skyTop: '#3a5f94', skyHorizon: '#e8d4c8', skyBottom: '#f4e4d8', fog: '#e0ccbe',
+    ground: '#5f6a44', groundAlt: '#56603c', snow: '#f2f7fa', accent: '#c95a3a',
+  }),
+  mk('lm-taj', '泰姬陵', 'landmark', 'park', 'dawn', 'clear', ['dome', 'garden'], {
+    skyTop: '#4f6a94', skyHorizon: '#e6dccc', skyBottom: '#f2ebe0', fog: '#e0d6c6',
+    ground: '#5f7048', groundAlt: '#56663f', structure: '#e8e2d6', structureDark: '#b0a898', accent: '#a8763a',
+  }),
+];
+
+const STYLE_BY_ID = new Map(STYLES.map((s) => [s.id, s]));
+
+function styleById(id) {
+  return STYLE_BY_ID.get(id) || null;
+}
+
+// ---------------- 赛道 → 风格的确定性映射 ----------------
+// 禁止 Math.random：同一赛道每次进入必须拿到同一套风格。
+function hash32(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * 稳定 key：
+ * - 内置 / perm 赛道 id 固定，直接可用；
+ * - AI 生成赛道 id 含随机 seed，重新生成会变，改用「名称 + 模板副标题」；
+ * - 自绘赛道（custom）不参与风格哈希，保持旧版主题解析（老存档行为不变）。
+ */
+function stableTrackKey(def) {
+  if (!def) return '';
+  const id = String(def.id || '');
+  if (/^gen-\d+-\d+$/.test(id)) {
+    return 'gen|' + String(def.name || '') + '|' + String(def.subtitle || '');
+  }
+  if (id) return 'id|' + id;
+  return 'name|' + String(def.name || '') + '|' + String(def.subtitle || '');
+}
+
+/** 解析赛道风格：显式 def.style 优先，其余按稳定 key 哈希。自绘且未选风格时返回 null。 */
+function styleForTrack(def) {
+  if (!def) return null;
+  if (def.style) {
+    const hit = STYLE_BY_ID.get(def.style);
+    if (hit) return hit;
+  }
+  if (def.custom) return null;
+  return STYLES[hash32(stableTrackKey(def)) % STYLES.length];
+}
+
+/** 换一套风格：确定性顺延到下一条，循环且永不与当前重复（除非只有一条）。 */
+function nextStyleAfter(id) {
+  const i = STYLES.findIndex((s) => s.id === id);
+  return STYLES[(i + 1) % STYLES.length];
+}
+
+return { STYLE_SERIES, STYLES, STYLE_BY_ID, styleById, stableTrackKey, styleForTrack, nextStyleAfter };
 })();
 
 __mods['track'] = (function(){
 var THREE = __req('three');
-var { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } = __req('scenery');
+var { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } = __req('scenery');
+var { styleForTrack, styleById } = __req('styles');
+
+// 把风格库接入 resolveTheme：style 存在时优先返回其 biome（stage 8 优先级）
+setStyleResolver((id) => {
+  const st = styleById(id);
+  return st ? st.biome : null;
+});
 
 /**
  * 赛道定义：控制点构成闭合样条，运行时生成路面 / 路肩 / 围墙 / 检查点。
@@ -64638,26 +66865,58 @@ function memoTexture(key, make) {
   return tex;
 }
 
-function noiseTexture(base, spread, size = 256) {
-  return memoTexture(`noise|${base}|${spread}|${size}`, () => {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
-  const img = ctx.getImageData(0, 0, size, size);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * spread;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+// 沥青：颗粒 + 车轮磨痕 + 天空反光带。256²，整页一张，随 RepeatWrapping 平铺。
+// 所有叠加层都在贴图边缘淡出，避免每 9m 出现一条接缝亮线。
+function asphaltTexture(size = 256) {
+  return memoTexture(`asphalt|v1|${size}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#414650';
+    ctx.fillRect(0, 0, size, size);
+
+    // 颗粒
+    const img = ctx.getImageData(0, 0, size, size);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * 20;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    }
+    ctx.putImageData(img, 0, 0);
+
+    // 车轮磨痕：u≈0.26 / 0.74 两条竖向暗带，左右淡出
+    for (const u of [0.26, 0.74]) {
+      const band = ctx.createLinearGradient((u - 0.11) * size, 0, (u + 0.11) * size, 0);
+      band.addColorStop(0, 'rgba(0,0,0,0)');
+      band.addColorStop(0.5, 'rgba(0,0,0,0.12)');
+      band.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = band;
+      ctx.fillRect((u - 0.11) * size, 0, 0.22 * size, size);
+    }
+    // 中央油渍微亮带
+    const oil = ctx.createLinearGradient(0.43 * size, 0, 0.57 * size, 0);
+    oil.addColorStop(0, 'rgba(150,168,182,0)');
+    oil.addColorStop(0.5, 'rgba(150,168,182,0.04)');
+    oil.addColorStop(1, 'rgba(150,168,182,0)');
+    ctx.fillStyle = oil;
+    ctx.fillRect(0.43 * size, 0, 0.14 * size, size);
+
+    // 天空反光带：沿路长方向的两条横向柔光，上下淡出
+    for (const [c, a] of [[0.34, 0.06], [0.72, 0.045]]) {
+      const g = ctx.createLinearGradient(0, (c - 0.1) * size, 0, (c + 0.1) * size);
+      g.addColorStop(0, 'rgba(190,210,225,0)');
+      g.addColorStop(0.5, `rgba(190,210,225,${a})`);
+      g.addColorStop(1, 'rgba(190,210,225,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, (c - 0.1) * size, size, 0.2 * size);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
   });
 }
 
@@ -64731,8 +66990,11 @@ class Track {
 
     // 场景主题：必须在 halfWidth 最终确定之后解析——宽弯加宽会改宽度，
     // 场景摆放要按最终路幅留净距。
-    this.theme = resolveTheme(def);
-    this.palette = themePalette(this.theme);
+    // 风格优先：显式 def.style（换风格/编辑器）→ 稳定哈希；自绘且未选风格时回退旧主题解析。
+    this.style = styleForTrack(def);
+    this.styleId = this.style ? this.style.id : '';
+    this.theme = this.style ? this.style.biome : resolveTheme(def);
+    this.palette = this.style ? this.style.palette : themePalette(this.theme);
     this.scenery = null;    this.env = null;
 
     // 非闭环终点线提前到距末点 openBuffer 米处，给冲线后留出缓冲路面。
@@ -65539,9 +67801,9 @@ class Track {
 
     // 沥青改受光材质：真阴影只会落在受光面上。ribbon 原本没有法线，
     // 直接换 Standard 会渲染成全黑，所以补一次顶点法线。
-    const asphaltTex = noiseTexture('#414650', 20);
+    const asphaltTex = asphaltTexture();
     const road = this._ribbon(0, this.width, 0.03,
-      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.9, metalness: 0 }), 9);
+      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.7, metalness: 0 }), 9);
     road.name = 'road-surface';
     road.geometry.computeVertexNormals();
     road.receiveShadow = true;
@@ -66248,6 +68510,135 @@ const WALL_TIER = {
 
 const clamp = THREE.MathUtils.clamp;
 
+// ---------------- 程序化车材质工厂 ----------------
+// 只服务程序化车模：车漆用 Physical 清漆层，配合 scene.environment 产生环境反射。
+// 真实 GLB 车模自带 PBR 材质，不经过这里（见 attachRealModel）。
+function paintMaterial(color, side) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.6,
+    roughness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function glassMaterial(color, side) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.2,
+    roughness: 0.08,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function carbonMaterial(color) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.35,
+    roughness: 0.5,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 0.8,
+  });
+}
+
+function rimMaterial(color, side) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    metalness: 0.85,
+    roughness: 0.32,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function tireMaterial() {
+  return new THREE.MeshStandardMaterial({
+    color: 0x14171d,   // 与碳纤件同色，保持既有测试的深色识别口径
+    metalness: 0.0,
+    roughness: 0.92,
+    envMapIntensity: 0.3,
+  });
+}
+
+// ---------------- 标志性细节包 ----------------
+// 把多种颜色的盒体合并进 1 个顶点色几何：卡钳/前唇共用 1 个 Mesh，
+// 每台车只增加 1 个 Mesh，仍落在 28~40 的测试预算内。
+const CALIPER_COLOR = 0xff7a1a;
+const DETAIL_CARBON = 0x14171d;
+
+function mergeColorBoxes(parts) {
+  const pos = [], nor = [], col = [], idx = [];
+  const m = new THREE.Matrix4();
+  const e = new THREE.Euler();
+  const c = new THREE.Color();
+  let base = 0;
+  for (const p of parts) {
+    const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+    e.set(p.rx || 0, p.ry || 0, p.rz || 0);
+    m.makeRotationFromEuler(e);
+    m.setPosition(p.x, p.y, p.z);
+    geo.applyMatrix4(m);
+    const pa = geo.attributes.position.array;
+    const na = geo.attributes.normal.array;
+    c.set(p.color);
+    for (let i = 0; i < pa.length; i += 3) {
+      pos.push(pa[i], pa[i + 1], pa[i + 2]);
+      nor.push(na[i], na[i + 1], na[i + 2]);
+      col.push(c.r, c.g, c.b);
+    }
+    const ia = geo.index.array;
+    for (let i = 0; i < ia.length; i++) idx.push(ia[i] + base);
+    base += pa.length / 3;
+    geo.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
+}
+
+// wheelInfo 由 addWheels / addSpokeWheels 记录，保证卡钳与真实轮位、轮径一致
+function buildSignatureDetails(wheelInfo) {
+  const parts = [];
+  for (const w of wheelInfo || []) {
+    const r = w.r;
+    const d = w.size.d;
+    for (const [x, z] of w.positions) {
+      // 卡钳贴外轮面、轮心斜后方，透过辐条可见
+      parts.push({
+        w: r * 0.34, h: r * 0.46, d: r * 0.16,
+        x: x - r * 0.46, y: w.size.y + r * 0.30,
+        z: z + Math.sign(z || 1) * (d / 2 + 0.03),
+        rz: 0.5, color: CALIPER_COLOR,
+      });
+    }
+  }
+  // 碳纤前唇小翼：贴在车头两侧，与已有 splitter 同层次
+  for (const s of [-1, 1]) {
+    parts.push({
+      w: 0.42, h: 0.08, d: 0.34,
+      x: 2.06, y: 0.15, z: s * 0.72,
+      rz: 0.12, color: DETAIL_CARBON,
+    });
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true, metalness: 0.4, roughness: 0.42, envMapIntensity: 0.9,
+  });
+  const mesh = new THREE.Mesh(mergeColorBoxes(parts), mat);
+  mesh.name = 'signatureDetails';
+  return mesh;
+}
+
 // ================= 车型类别与程序化剪影 =================
 // 38 台车曾经共用同一个方块车模，只有 color/accent 两个颜色不同。
 // 这里按真实车型类别定义 6 套剪影，让"方程式 / 勒芒原型 / GT / 超跑 / 经典跑车 / 楔形概念"
@@ -66288,15 +68679,16 @@ function box(g, w, h, d, x, y, z, mat) {
 // 包 pivot 后轮胎自身的 rotation.x（把圆柱轴放横）不会与转向角冲突。
 function addWheels(ctx, positions, size) {
   const r = size.h / 2;                       // 以原方块厚度为轮径
+  if (ctx.wheelInfo) ctx.wheelInfo.push({ positions, size, r });
   const tireGeo = new THREE.CylinderGeometry(r, r, size.d, 14);
   const hubGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, size.d + 0.02, 10);
   positions.forEach(([x, z], i) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, size.y, z);
-    const tire = new THREE.Mesh(tireGeo, ctx.darkMat);
+    const tire = new THREE.Mesh(tireGeo, ctx.tireMat || ctx.darkMat);
     tire.rotation.x = Math.PI / 2;
     tire.name = 'wheel';
-    const hub = new THREE.Mesh(hubGeo, ctx.accentMat);
+    const hub = new THREE.Mesh(hubGeo, ctx.hubMat || ctx.accentMat);
     hub.rotation.x = Math.PI / 2;
     hub.name = 'hub';
     pivot.add(tire);
@@ -66558,12 +68950,8 @@ function loftHull(stations, mat, radial) {
 function buildJesko(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat, tw } = ctx;
 
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：从低矮车尾平滑过渡到尖鼻
   g.add(loftHull([
@@ -66667,12 +69055,8 @@ function hullSideZ(stations, x, y) {
 // 尾翼按照片的收起状态做低矮鸭尾（不是大尾翼）。
 function buildChiron(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.34, y: 0.58, w: 0.34, h: 0.06 },
@@ -66765,12 +69149,8 @@ function buildChiron(ctx) {
 // 双柱升起尾翼，以及前后各一对椭圆排气。
 function buildTurbos(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.30, y: 0.52, w: 0.30, h: 0.05 },
@@ -66859,12 +69239,8 @@ function buildTurbos(ctx) {
 // 尾部固定大翼（橙色端板）配高置排气。
 function buildSf90xx(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.28, y: 0.60, w: 0.36, h: 0.07 },
@@ -66946,12 +69322,8 @@ function buildSf90xx(ctx) {
 // 车顶进气口、低矮座舱、宽厚后轮拱，尾部贯穿式细红灯带与中置双排气。
 function buildBolide(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：极低楔形，前鼻收尖、后轮拱外扩
   const hull = [
@@ -67043,12 +69415,8 @@ function buildBolide(ctx) {
 // 蜂窝状尾灯面板与高位双出排气。
 function buildVulcan(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：长车头 + 后置座舱 + 平缓长尾（前置引擎 GT 赛车比例）
   const hull = [
@@ -67187,12 +69555,8 @@ function loftSideZ(stations, x, y) {
 //   · 尾翼：贴合尾箱的主动式小翼（静止时收起），不是固定大翼
 function buildLaFerrari(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：全宽保险杠 + 宽出轮胎的翼子板 + 收腰的车门 + 收窄的鼻梁。
   // w 为肩线半宽（轮拱处 1.05~1.06，比轮胎外沿还宽，正面才像"翼子板包住轮胎"），
@@ -67375,6 +69739,7 @@ function spokeFaceGeometry(radius, count, innerRatio) {
 function addSpokeWheels(ctx, positions, size, opts) {
   const o = opts || {};
   const r = size.h / 2;
+  if (ctx.wheelInfo) ctx.wheelInfo.push({ positions, size, r });
   const tireGeo = new THREE.CylinderGeometry(r, r, size.d, 14);
   const hubGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, size.d + 0.02, 10);
   const spokeGeo = o.spokes ? spokeFaceGeometry(r, o.spokes, o.inner) : null;
@@ -67382,10 +69747,10 @@ function addSpokeWheels(ctx, positions, size, opts) {
   positions.forEach(([x, z], i) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, size.y, z);
-    const tire = new THREE.Mesh(tireGeo, ctx.darkMat);
+    const tire = new THREE.Mesh(tireGeo, ctx.tireMat || ctx.darkMat);
     tire.rotation.x = Math.PI / 2;
     tire.name = 'wheel';
-    const hub = new THREE.Mesh(hubGeo, ctx.accentMat);
+    const hub = new THREE.Mesh(hubGeo, ctx.hubMat || ctx.accentMat);
     hub.rotation.x = Math.PI / 2;
     hub.name = 'hub';
     pivot.add(tire, hub);
@@ -67411,12 +69776,8 @@ function addSpokeWheels(ctx, positions, size, opts) {
 function buildS9(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：尾宽 0.88 → 后轮拱 1.04（最宽）→ 收腰 0.91 → 前轮拱 1.02 → 鼻端 0.46
   const hull = [
@@ -67563,7 +69924,7 @@ function buildS9(ctx) {
 
   // 轮组：大直径薄壁轮胎 + 银色多辐涡轮轮圈（辐条面朝轮外）。
   // 轮距收到翼子板以内，胎壁只比车肩略探出一点，避免"开轮方程式"的观感。
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xc4cad3, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xc4cad3, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.28, 0.820], [1.28, -0.820], [-1.36, 0.845], [-1.36, -0.845]],
     { w: 1.02, h: 0.700, d: 0.460, y: 0.390 },
     { spokes: 10, inner: 0.14, spokeMat });
@@ -67609,12 +69970,8 @@ function plateGeometry(quads) {
 function buildU9X(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：全宽保险杠 → 后轮拱最宽 1.045 → 收腰 → 前轮拱 1.045 → 鼻端 0.47
   const hull = [
@@ -67744,7 +70101,7 @@ function buildU9X(ctx) {
   [-1, 1].forEach((s) => box(g, 0.36, 0.150, 0.045, -2.270, 0.240, s * 0.460, darkMat).name = 'diffuserFin');
 
   // 轮组：宽胎 + 亮银多辐轮圈（青绿车漆下更显层次）
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xb9c2cc, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xb9c2cc, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.32, 0.835], [1.32, -0.835], [-1.42, 0.860], [-1.42, -0.860]],
     { w: 1.04, h: 0.700, d: 0.480, y: 0.390 },
     { spokes: 10, inner: 0.14, spokeMat });
@@ -67760,12 +70117,8 @@ function buildU9X(ctx) {
 function buildGT3RS(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：后轮拱最宽 0.985 → 收腰 0.905 → 前轮拱 0.980 → 钝鼻 0.56
   const hull = [
@@ -67887,7 +70240,7 @@ function buildGT3RS(ctx) {
   [-1, 1].forEach((s) => box(g, 0.30, 0.145, 0.04, -2.140, 0.232, s * 0.400, darkMat).name = 'diffuserFin');
 
   // 轮组：中央锁止金色多辐轮圈（实车为镁合金中央锁止轮）
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xcf9f4a, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xcf9f4a, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.22, 0.780], [1.22, -0.780], [-1.30, 0.800], [-1.30, -0.800]],
     { w: 1.00, h: 0.680, d: 0.440, y: 0.380 },
     { spokes: 10, inner: 0.15, spokeMat });
@@ -68983,10 +71336,12 @@ class Car {
   _build(color, accent, isPlayer, type) {
     const g = new THREE.Group();
 
-    const bodyMat = new THREE.MeshLambertMaterial({ color });
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x14171d });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0x0e2937 });
-    const accentMat = new THREE.MeshLambertMaterial({ color: accent });
+    const bodyMat = paintMaterial(color);
+    const darkMat = carbonMaterial(0x14171d);
+    const glassMat = glassMaterial(0x0e2937);
+    const accentMat = paintMaterial(accent);
+    const tireMat = tireMaterial();
+    const hubMat = rimMaterial(accent);
 
     // 车底假阴影已移除：改由场景实时阴影表现（renderer.shadowMap + sun.castShadow）
 
@@ -68995,8 +71350,9 @@ class Car {
     const id = (this.spec && this.spec.id) || '';
     const build = BUILDERS_BY_ID[id] || BUILDERS[kind];
     const custom = !!BUILDERS_BY_ID[id];   // 专属造型自己画灯，避免默认灯组位置穿模
+    const wheelInfo = [];
     build({
-      g, bodyMat, darkMat, glassMat, accentMat,
+      g, bodyMat, darkMat, glassMat, accentMat, tireMat, hubMat, wheelInfo,
       frontWheels: this.frontWheels,
       tw: idTweak(id, (this.spec && this.spec.variant) || 0),
     });
@@ -69035,6 +71391,9 @@ class Car {
       ring.name = 'ground-ring';
       g.add(ring);
     }
+
+    // 标志性细节包：4 只橙色卡钳 + 2 片碳纤前唇，合并成 1 个顶点色 Mesh
+    g.add(buildSignatureDetails(wheelInfo));
 
     g.scale.setScalar(1.2);
     if (this._realModel) attachRealModel(g, id);
@@ -71051,6 +73410,7 @@ var { AIController } = __req('ai');
 var { CARS, radarSvg } = __req('cars');
 var { DriftEffects } = __req('skid');
 var { resolveTheme } = __req('scenery');
+var { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES } = __req('styles');
 var { TrackEditor } = __req('editor');
 var { generateTracks } = __req('generated');
 var { SHOP_ITEMS, aggregateMods } = __req('shop');
@@ -71186,6 +73546,8 @@ const DEFAULT_SAVE = {
   campaign: { stars: {}, best: {}, unlocked: 1 },
   settings: { ...DEFAULT_SETTINGS },
   myTracks: [],
+  // 赛道风格覆盖：stableTrackKey → styleId，「换一套风格」写入这里
+  styleOverrides: {},
 };
 
 // localStorage 可用性探测：隐私模式/禁用存储时 setItem 会抛错，游戏仍要能正常玩。
@@ -71259,6 +73621,9 @@ function withSaveDefaults(data) {
   out.ownedCars = Array.isArray(out.ownedCars) ? out.ownedCars : [];
   out.ownedItems = Array.isArray(out.ownedItems) ? out.ownedItems : [];
   out.myTracks = Array.isArray(out.myTracks) ? out.myTracks : [];
+  if (!out.styleOverrides || typeof out.styleOverrides !== 'object' || Array.isArray(out.styleOverrides)) {
+    out.styleOverrides = {};
+  }
   return out;
 }
 
@@ -71384,6 +73749,10 @@ function normalizeSettings() {
   const boost = Number(save.settings.aiBoost);
   save.settings.aiBoost = (Number.isFinite(boost) && boost >= 0 && boost <= 100) ? Math.round(boost) : 0;
   if (!Array.isArray(save.myTracks)) save.myTracks = [];
+  // 风格覆盖表：老存档没有该字段，补空对象即可（旧行为完全不变）
+  if (!save.styleOverrides || typeof save.styleOverrides !== 'object' || Array.isArray(save.styleOverrides)) {
+    save.styleOverrides = {};
+  }
   // 跑法按车辆 id 保存；忽略旧存档中的非法值与已不存在的车辆。
   const storedModes = save.settings.driveModes;
   save.settings.driveModes = {};
@@ -71438,6 +73807,7 @@ function persist() {
     campaign: save.campaign,
     settings: save.settings,
     myTracks: save.myTracks,
+    styleOverrides: save.styleOverrides,
   });
 }
 
@@ -71646,13 +74016,85 @@ function syncTouchControls() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 renderer.setSize(window.innerWidth, window.innerHeight);
+// ACES 色调映射：统一高光压缩与暗部层次，为后续 PMREM 环境贴图打底
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
 // 实时阴影：软阴影边缘，mapSize 与范围在 sun 上配置
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
 
+// ---------------- 程序化环境贴图（PMREM） ----------------
+// 影棚天空场景只构建一份；PMREM 纹理绑定在生成它的 WebGL 上下文里，
+// 主场景与车库预览是两个独立 renderer，必须各自烘焙一次（WeakMap 记忆化）。
+const ENV_ENABLED = new URLSearchParams(location.search).get('quality') !== 'low'
+  && new URLSearchParams(location.search).get('env') !== '0';
+let studioSkyScene = null;
+
+function buildStudioSkyScene() {
+  if (studioSkyScene) return studioSkyScene;
+  const s = new THREE.Scene();
+  // 竖向渐变天穹：顶部冷蓝、地平线亮白、底部暗灰，给车漆提供柔和天光
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#8fc6ff');
+  grad.addColorStop(0.42, '#e8f2ff');
+  grad.addColorStop(0.52, '#ffffff');
+  grad.addColorStop(1, '#1a2026');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 16, 256);
+  const skyTex = new THREE.CanvasTexture(c);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  s.add(new THREE.Mesh(
+    new THREE.SphereGeometry(60, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+  ));
+  // 柔光板：模拟影棚主光与轮廓光，PMREM 模糊后在车漆上形成高光条
+  const panels = [
+    { color: 0xffffff, w: 26, h: 10, pos: [0, 18, -34], rot: [0, 0, 0] },
+    { color: 0xbfe0ff, w: 18, h: 9, pos: [-32, 12, 8], rot: [0, Math.PI / 2, 0] },
+    { color: 0xffd9a8, w: 16, h: 8, pos: [30, 9, 12], rot: [0, -Math.PI / 2, 0] },
+    { color: 0xeaf4ff, w: 22, h: 6, pos: [0, 6, 34], rot: [Math.PI, 0, 0] },
+  ];
+  for (const p of panels) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.w, p.h),
+      new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide })
+    );
+    m.position.set(p.pos[0], p.pos[1], p.pos[2]);
+    m.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    s.add(m);
+  }
+  // 深色地面圆盘：只贡献底部反射，避免车漆下半部分发白
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(60, 32),
+    new THREE.MeshBasicMaterial({ color: 0x14181c, side: THREE.DoubleSide })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -6;
+  s.add(floor);
+  studioSkyScene = s;
+  return s;
+}
+
+const studioEnvCache = new WeakMap();
+function studioEnvFor(r) {
+  if (!ENV_ENABLED || !r) return null;
+  if (studioEnvCache.has(r)) return studioEnvCache.get(r);
+  const pmrem = new THREE.PMREMGenerator(r);
+  const rt = pmrem.fromScene(buildStudioSkyScene(), 0.04);
+  pmrem.dispose();
+  studioEnvCache.set(r, rt.texture);
+  return rt.texture;
+}
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1110);
+// 环境反射：只对 Standard/Physical 材质生效，Lambert/Basic 需等材质升级后才可见
+scene.environment = studioEnvFor(renderer);
 
 // 3D 跟车相机：唯一视角。P2 分屏用独立的 cam3b，避免两套相机状态互相干扰
 const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
@@ -72762,9 +75204,14 @@ function ensurePreview() {
   if (!previewBox) return;
   if (!pvRenderer) {
     pvRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // 车库预览是独立渲染器，色调映射必须单独设置，否则车漆观感与比赛场不一致
+    pvRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    pvRenderer.toneMappingExposure = 1.1;
     pvRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
     previewBox.appendChild(pvRenderer.domElement);
     pvScene = new THREE.Scene();
+    // 车库预览独立上下文，环境贴图必须单独烘焙一份（同 texture 不能跨上下文共享）
+    pvScene.environment = studioEnvFor(pvRenderer);
     pvScene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.2));
     const pvSun = new THREE.DirectionalLight(0xffffff, 1.2);
     pvSun.position.set(-40, 80, 30);
@@ -72921,6 +75368,12 @@ function showGarage() {
 }
 
 // ---------------- 赛道选择 ----------------
+// 赛道风格：存档覆盖优先，否则按稳定 key 哈希（见 styles.js）
+function styleForDef(def) {
+  const ov = save.styleOverrides[stableTrackKey(def)];
+  return styleForTrack(ov ? { ...def, style: ov } : def);
+}
+
 let trackListToken = 0;
 function buildTrackList() {
   // 分帧渲染的令牌：重复调用（切难度）时，上一轮未完成的分帧必须作废，
@@ -72946,6 +75399,7 @@ function buildTrackList() {
   const makers = TRACK_DEFS.map((def, i) => () => {
     const hd = hardenDef(def, diff);
     const sum = trackSummary(hd);          // 一次生成同时拿到长度与缩略图
+    const style = styleForDef(def);        // 稳定风格：同一赛道每次进入一致
     const bestRec = getGhostRecord(ghostKeyForDef(def, driveModeFor(CARS[state.carIndex])));
     const raceRec = getRaceRecord(raceKeyForDef(def, laps, driveModeFor(CARS[state.carIndex])));
     const card = document.createElement('button');
@@ -72966,6 +75420,7 @@ function buildTrackList() {
           ${raceRec ? `<span>最佳场 ${fmt(raceRec.raceTime)}</span>` : ''}
         </div>
         <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
+        ${style ? `<div class="t-style"><span class="t-style-name">风格 · ${style.name}</span><span class="skin-btn" title="换一套风格">换风格</span></div>` : ''}
       </div>
       <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
       <div class="tkey">${i < 9 ? i + 1 : 0}</div>
@@ -72975,6 +75430,20 @@ function buildTrackList() {
       e.stopPropagation();
       toggleMyTrack(def, 'builtin', e.currentTarget);
     });
+    // 换一套风格：确定性顺延，写入存档并只更新本卡文案（避免整列表重排）
+    const skinBtn = card.querySelector('.skin-btn');
+    if (skinBtn) {
+      skinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = stableTrackKey(def);
+        const cur = styleForDef(def);
+        const next = nextStyleAfter(cur ? cur.id : '');
+        save.styleOverrides[key] = next.id;
+        persist();
+        const label = card.querySelector('.t-style-name');
+        if (label) label.textContent = '风格 · ' + next.name;
+      });
+    }
     return card;
   });
 
@@ -73255,6 +75724,46 @@ function syncEditorOpts() {
   if (typeof editor.refresh === 'function') editor.refresh();
 }
 
+// ---------------- 编辑器风格选择 ----------------
+// 6 大系列、54 条风格：色卡用调色板常量生成渐变，纯代码无外部素材。
+let editorStyleId = null;
+let styleGridBuilt = false;
+
+function buildStyleGrid() {
+  if (styleGridBuilt) return;
+  const grid = document.getElementById('ed-style-grid');
+  if (!grid) return;
+  styleGridBuilt = true;
+  for (const series of STYLE_SERIES) {
+    const head = document.createElement('div');
+    head.className = 'es-group';
+    head.textContent = series.name;
+    grid.appendChild(head);
+    const wrap = document.createElement('div');
+    wrap.className = 'es-items';
+    for (const st of STYLES) {
+      if (st.series !== series.id) continue;
+      const p = st.palette;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'es-item';
+      btn.dataset.style = st.id;
+      btn.title = st.name;
+      btn.innerHTML = `<span class="es-swatch" style="background: linear-gradient(135deg, ${p.skyTop} 0 34%, ${p.ground} 34% 72%, ${p.accent} 72% 100%)"></span><span>${st.name}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        editorStyleId = st.id;
+        grid.querySelectorAll('.es-item.on').forEach((el) => el.classList.remove('on'));
+        btn.classList.add('on');
+        const label = document.getElementById('ed-style-name');
+        if (label) label.textContent = st.name;
+      });
+      wrap.appendChild(btn);
+    }
+    grid.appendChild(wrap);
+  }
+}
+
 function openEditor() {
   state.phase = 'editor';
   selectEl.classList.add('hidden');
@@ -73269,6 +75778,7 @@ function openEditor() {
   if (edBoost) edBoost.value = String((optBoost && optBoost.value) || save.settings.aiBoost || 0);
   syncAiBoostRows();
   syncEditorOpts();
+  buildStyleGrid();
   editor.open();
 }
 
@@ -73287,6 +75797,8 @@ function finishEditor() {
   if (edBoost && optBoost) optBoost.value = edBoost.value;
   const def = editor.finish();
   if (!def) return;
+  // 选中的风格写入自绘赛道 def，随整份数据存入 save.myTracks
+  if (editorStyleId) def.style = editorStyleId;
   editor.close();
   // 自绘赛道完成后自动进入「我的地图」，刷新/换图都不会丢
   collectTrack(def, 'custom');
@@ -73567,8 +76079,10 @@ function chooseTrack(def) {
     save.settings.aiBoost = state.aiBoost;
     persist();
   }
+  const styleOv = save.styleOverrides[stableTrackKey(def)];
   def = {
     ...def,
+    ...(styleOv ? { style: styleOv } : {}),
     difficulty: state.difficulty,
     laps,
     gateFractions: inheritGates

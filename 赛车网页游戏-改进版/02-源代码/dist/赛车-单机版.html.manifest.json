@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-10T13:48:33.367Z",
+  "at": "2026-12-10T14:58:15.592Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -14,16 +14,72 @@
       "daebfd5eed44a5f904dd41e709ace1ac"
     ],
     [
+      "vendor/RoomEnvironment.js",
+      "eb00ae4cfca0aecc4bb404b027f42fa1"
+    ],
+    [
+      "vendor/Sky.js",
+      "762cb6b75939204aabacdb8c76ed3a4b"
+    ],
+    [
+      "vendor/RoundedBoxGeometry.js",
+      "d87af0a2a21935478c7dc22d48319f12"
+    ],
+    [
+      "vendor/Pass.js",
+      "501fbfa9d9fd6dfc58773d0d99c1ca20"
+    ],
+    [
+      "vendor/CopyShader.js",
+      "6088e45f7638804f9f7039ab358d8424"
+    ],
+    [
+      "vendor/LuminosityHighPassShader.js",
+      "b25edcdaf9e680671f9116e4b94d8a8a"
+    ],
+    [
+      "vendor/OutputShader.js",
+      "2f682ffc077172f1e4889a8b32e4c642"
+    ],
+    [
+      "vendor/ShaderPass.js",
+      "6fe0881508495479097ac2a49b867879"
+    ],
+    [
+      "vendor/MaskPass.js",
+      "10b721db9f8e218a2d4a282b41528b64"
+    ],
+    [
+      "vendor/RenderPass.js",
+      "9d881eb7b3518486504a350ac109cdaa"
+    ],
+    [
+      "vendor/UnrealBloomPass.js",
+      "75be0944b71a800b07cf120ebc836e0d"
+    ],
+    [
+      "vendor/OutputPass.js",
+      "a0f508162607a738fa1b208470b0dd5f"
+    ],
+    [
+      "vendor/EffectComposer.js",
+      "bf73efadb1094335bee4e837c29dde20"
+    ],
+    [
       "src/scenery.js",
-      "e28f16a04ad91f35d80cdc710ef1e777"
+      "11e37494ecbd87b23c358393eeb35d67"
+    ],
+    [
+      "src/styles.js",
+      "b4778abcc2bb728078f26bb0d8c7d41e"
     ],
     [
       "src/track.js",
-      "fdaf64e38f1afa535b12cbd7ac128443"
+      "94247c02b0fc37bc209ce7b94c056da5"
     ],
     [
       "src/car.js",
-      "fb476e9a5683362302057c8f09cd687d"
+      "fe4decd94d7e274b48872294f6cf8ce6"
     ],
     [
       "src/ai.js",
@@ -35,7 +91,7 @@
     ],
     [
       "src/cars.js",
-      "d2a4d5cde508747a5ad3470b07fdd3b9"
+      "61326a6636b90a44251d48baea158b1c"
     ],
     [
       "src/skid.js",
@@ -63,7 +119,7 @@
     ],
     [
       "src/main.js",
-      "352f42e84421f5df6c575c613be70ae3"
+      "7c8f1f887c33de0eb8eb7f546e32ec83"
     ],
     [
       "vendor/models/bolide.glb",

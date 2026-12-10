@@ -192,6 +192,135 @@ const WALL_TIER = {
 
 const clamp = THREE.MathUtils.clamp;
 
+// ---------------- 程序化车材质工厂 ----------------
+// 只服务程序化车模：车漆用 Physical 清漆层，配合 scene.environment 产生环境反射。
+// 真实 GLB 车模自带 PBR 材质，不经过这里（见 attachRealModel）。
+function paintMaterial(color, side) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.6,
+    roughness: 0.25,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function glassMaterial(color, side) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.2,
+    roughness: 0.08,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function carbonMaterial(color) {
+  return new THREE.MeshPhysicalMaterial({
+    color,
+    metalness: 0.35,
+    roughness: 0.5,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.35,
+    envMapIntensity: 0.8,
+  });
+}
+
+function rimMaterial(color, side) {
+  return new THREE.MeshStandardMaterial({
+    color,
+    metalness: 0.85,
+    roughness: 0.32,
+    envMapIntensity: 1.0,
+    side: side || THREE.FrontSide,
+  });
+}
+
+function tireMaterial() {
+  return new THREE.MeshStandardMaterial({
+    color: 0x14171d,   // 与碳纤件同色，保持既有测试的深色识别口径
+    metalness: 0.0,
+    roughness: 0.92,
+    envMapIntensity: 0.3,
+  });
+}
+
+// ---------------- 标志性细节包 ----------------
+// 把多种颜色的盒体合并进 1 个顶点色几何：卡钳/前唇共用 1 个 Mesh，
+// 每台车只增加 1 个 Mesh，仍落在 28~40 的测试预算内。
+const CALIPER_COLOR = 0xff7a1a;
+const DETAIL_CARBON = 0x14171d;
+
+function mergeColorBoxes(parts) {
+  const pos = [], nor = [], col = [], idx = [];
+  const m = new THREE.Matrix4();
+  const e = new THREE.Euler();
+  const c = new THREE.Color();
+  let base = 0;
+  for (const p of parts) {
+    const geo = new THREE.BoxGeometry(p.w, p.h, p.d);
+    e.set(p.rx || 0, p.ry || 0, p.rz || 0);
+    m.makeRotationFromEuler(e);
+    m.setPosition(p.x, p.y, p.z);
+    geo.applyMatrix4(m);
+    const pa = geo.attributes.position.array;
+    const na = geo.attributes.normal.array;
+    c.set(p.color);
+    for (let i = 0; i < pa.length; i += 3) {
+      pos.push(pa[i], pa[i + 1], pa[i + 2]);
+      nor.push(na[i], na[i + 1], na[i + 2]);
+      col.push(c.r, c.g, c.b);
+    }
+    const ia = geo.index.array;
+    for (let i = 0; i < ia.length; i++) idx.push(ia[i] + base);
+    base += pa.length / 3;
+    geo.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(idx);
+  out.computeBoundingSphere();
+  return out;
+}
+
+// wheelInfo 由 addWheels / addSpokeWheels 记录，保证卡钳与真实轮位、轮径一致
+function buildSignatureDetails(wheelInfo) {
+  const parts = [];
+  for (const w of wheelInfo || []) {
+    const r = w.r;
+    const d = w.size.d;
+    for (const [x, z] of w.positions) {
+      // 卡钳贴外轮面、轮心斜后方，透过辐条可见
+      parts.push({
+        w: r * 0.34, h: r * 0.46, d: r * 0.16,
+        x: x - r * 0.46, y: w.size.y + r * 0.30,
+        z: z + Math.sign(z || 1) * (d / 2 + 0.03),
+        rz: 0.5, color: CALIPER_COLOR,
+      });
+    }
+  }
+  // 碳纤前唇小翼：贴在车头两侧，与已有 splitter 同层次
+  for (const s of [-1, 1]) {
+    parts.push({
+      w: 0.42, h: 0.08, d: 0.34,
+      x: 2.06, y: 0.15, z: s * 0.72,
+      rz: 0.12, color: DETAIL_CARBON,
+    });
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    vertexColors: true, metalness: 0.4, roughness: 0.42, envMapIntensity: 0.9,
+  });
+  const mesh = new THREE.Mesh(mergeColorBoxes(parts), mat);
+  mesh.name = 'signatureDetails';
+  return mesh;
+}
+
 // ================= 车型类别与程序化剪影 =================
 // 38 台车曾经共用同一个方块车模，只有 color/accent 两个颜色不同。
 // 这里按真实车型类别定义 6 套剪影，让"方程式 / 勒芒原型 / GT / 超跑 / 经典跑车 / 楔形概念"
@@ -232,15 +361,16 @@ function box(g, w, h, d, x, y, z, mat) {
 // 包 pivot 后轮胎自身的 rotation.x（把圆柱轴放横）不会与转向角冲突。
 function addWheels(ctx, positions, size) {
   const r = size.h / 2;                       // 以原方块厚度为轮径
+  if (ctx.wheelInfo) ctx.wheelInfo.push({ positions, size, r });
   const tireGeo = new THREE.CylinderGeometry(r, r, size.d, 14);
   const hubGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, size.d + 0.02, 10);
   positions.forEach(([x, z], i) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, size.y, z);
-    const tire = new THREE.Mesh(tireGeo, ctx.darkMat);
+    const tire = new THREE.Mesh(tireGeo, ctx.tireMat || ctx.darkMat);
     tire.rotation.x = Math.PI / 2;
     tire.name = 'wheel';
-    const hub = new THREE.Mesh(hubGeo, ctx.accentMat);
+    const hub = new THREE.Mesh(hubGeo, ctx.hubMat || ctx.accentMat);
     hub.rotation.x = Math.PI / 2;
     hub.name = 'hub';
     pivot.add(tire);
@@ -502,12 +632,8 @@ function loftHull(stations, mat, radial) {
 function buildJesko(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat, tw } = ctx;
 
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：从低矮车尾平滑过渡到尖鼻
   g.add(loftHull([
@@ -611,12 +737,8 @@ function hullSideZ(stations, x, y) {
 // 尾翼按照片的收起状态做低矮鸭尾（不是大尾翼）。
 function buildChiron(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.34, y: 0.58, w: 0.34, h: 0.06 },
@@ -709,12 +831,8 @@ function buildChiron(ctx) {
 // 双柱升起尾翼，以及前后各一对椭圆排气。
 function buildTurbos(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.30, y: 0.52, w: 0.30, h: 0.05 },
@@ -803,12 +921,8 @@ function buildTurbos(ctx) {
 // 尾部固定大翼（橙色端板）配高置排气。
 function buildSf90xx(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   const hull = [
     { x: -2.28, y: 0.60, w: 0.36, h: 0.07 },
@@ -890,12 +1004,8 @@ function buildSf90xx(ctx) {
 // 车顶进气口、低矮座舱、宽厚后轮拱，尾部贯穿式细红灯带与中置双排气。
 function buildBolide(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：极低楔形，前鼻收尖、后轮拱外扩
   const hull = [
@@ -987,12 +1097,8 @@ function buildBolide(ctx) {
 // 蜂窝状尾灯面板与高位双出排气。
 function buildVulcan(ctx) {
   const { g, bodyMat, darkMat, glassMat, accentMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：长车头 + 后置座舱 + 平缓长尾（前置引擎 GT 赛车比例）
   const hull = [
@@ -1131,12 +1237,8 @@ function loftSideZ(stations, x, y) {
 //   · 尾翼：贴合尾箱的主动式小翼（静止时收起），不是固定大翼
 function buildLaFerrari(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：全宽保险杠 + 宽出轮胎的翼子板 + 收腰的车门 + 收窄的鼻梁。
   // w 为肩线半宽（轮拱处 1.05~1.06，比轮胎外沿还宽，正面才像"翼子板包住轮胎"），
@@ -1319,6 +1421,7 @@ function spokeFaceGeometry(radius, count, innerRatio) {
 function addSpokeWheels(ctx, positions, size, opts) {
   const o = opts || {};
   const r = size.h / 2;
+  if (ctx.wheelInfo) ctx.wheelInfo.push({ positions, size, r });
   const tireGeo = new THREE.CylinderGeometry(r, r, size.d, 14);
   const hubGeo = new THREE.CylinderGeometry(r * 0.55, r * 0.55, size.d + 0.02, 10);
   const spokeGeo = o.spokes ? spokeFaceGeometry(r, o.spokes, o.inner) : null;
@@ -1326,10 +1429,10 @@ function addSpokeWheels(ctx, positions, size, opts) {
   positions.forEach(([x, z], i) => {
     const pivot = new THREE.Group();
     pivot.position.set(x, size.y, z);
-    const tire = new THREE.Mesh(tireGeo, ctx.darkMat);
+    const tire = new THREE.Mesh(tireGeo, ctx.tireMat || ctx.darkMat);
     tire.rotation.x = Math.PI / 2;
     tire.name = 'wheel';
-    const hub = new THREE.Mesh(hubGeo, ctx.accentMat);
+    const hub = new THREE.Mesh(hubGeo, ctx.hubMat || ctx.accentMat);
     hub.rotation.x = Math.PI / 2;
     hub.name = 'hub';
     pivot.add(tire, hub);
@@ -1355,12 +1458,8 @@ function addSpokeWheels(ctx, positions, size, opts) {
 function buildS9(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：尾宽 0.88 → 后轮拱 1.04（最宽）→ 收腰 0.91 → 前轮拱 1.02 → 鼻端 0.46
   const hull = [
@@ -1507,7 +1606,7 @@ function buildS9(ctx) {
 
   // 轮组：大直径薄壁轮胎 + 银色多辐涡轮轮圈（辐条面朝轮外）。
   // 轮距收到翼子板以内，胎壁只比车肩略探出一点，避免"开轮方程式"的观感。
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xc4cad3, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xc4cad3, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.28, 0.820], [1.28, -0.820], [-1.36, 0.845], [-1.36, -0.845]],
     { w: 1.02, h: 0.700, d: 0.460, y: 0.390 },
     { spokes: 10, inner: 0.14, spokeMat });
@@ -1553,12 +1652,8 @@ function plateGeometry(quads) {
 function buildU9X(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：全宽保险杠 → 后轮拱最宽 1.045 → 收腰 → 前轮拱 1.045 → 鼻端 0.47
   const hull = [
@@ -1688,7 +1783,7 @@ function buildU9X(ctx) {
   [-1, 1].forEach((s) => box(g, 0.36, 0.150, 0.045, -2.270, 0.240, s * 0.460, darkMat).name = 'diffuserFin');
 
   // 轮组：宽胎 + 亮银多辐轮圈（青绿车漆下更显层次）
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xb9c2cc, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xb9c2cc, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.32, 0.835], [1.32, -0.835], [-1.42, 0.860], [-1.42, -0.860]],
     { w: 1.04, h: 0.700, d: 0.480, y: 0.390 },
     { spokes: 10, inner: 0.14, spokeMat });
@@ -1704,12 +1799,8 @@ function buildU9X(ctx) {
 function buildGT3RS(ctx) {
   const { g, bodyMat, darkMat, glassMat } = ctx;
   const tw = ctx.tw;
-  const hullMat = new THREE.MeshLambertMaterial({
-    color: bodyMat.color.getHex(), side: THREE.DoubleSide,
-  });
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: glassMat.color.getHex(), side: THREE.DoubleSide,
-  });
+  const hullMat = paintMaterial(bodyMat.color.getHex(), THREE.DoubleSide);
+  const canopyMat = glassMaterial(glassMat.color.getHex(), THREE.DoubleSide);
 
   // 主车壳：后轮拱最宽 0.985 → 收腰 0.905 → 前轮拱 0.980 → 钝鼻 0.56
   const hull = [
@@ -1831,7 +1922,7 @@ function buildGT3RS(ctx) {
   [-1, 1].forEach((s) => box(g, 0.30, 0.145, 0.04, -2.140, 0.232, s * 0.400, darkMat).name = 'diffuserFin');
 
   // 轮组：中央锁止金色多辐轮圈（实车为镁合金中央锁止轮）
-  const spokeMat = new THREE.MeshLambertMaterial({ color: 0xcf9f4a, side: THREE.DoubleSide });
+  const spokeMat = rimMaterial(0xcf9f4a, THREE.DoubleSide);
   addSpokeWheels(ctx, [[1.22, 0.780], [1.22, -0.780], [-1.30, 0.800], [-1.30, -0.800]],
     { w: 1.00, h: 0.680, d: 0.440, y: 0.380 },
     { spokes: 10, inner: 0.15, spokeMat });
@@ -2927,10 +3018,12 @@ export class Car {
   _build(color, accent, isPlayer, type) {
     const g = new THREE.Group();
 
-    const bodyMat = new THREE.MeshLambertMaterial({ color });
-    const darkMat = new THREE.MeshLambertMaterial({ color: 0x14171d });
-    const glassMat = new THREE.MeshLambertMaterial({ color: 0x0e2937 });
-    const accentMat = new THREE.MeshLambertMaterial({ color: accent });
+    const bodyMat = paintMaterial(color);
+    const darkMat = carbonMaterial(0x14171d);
+    const glassMat = glassMaterial(0x0e2937);
+    const accentMat = paintMaterial(accent);
+    const tireMat = tireMaterial();
+    const hubMat = rimMaterial(accent);
 
     // 车底假阴影已移除：改由场景实时阴影表现（renderer.shadowMap + sun.castShadow）
 
@@ -2939,8 +3032,9 @@ export class Car {
     const id = (this.spec && this.spec.id) || '';
     const build = BUILDERS_BY_ID[id] || BUILDERS[kind];
     const custom = !!BUILDERS_BY_ID[id];   // 专属造型自己画灯，避免默认灯组位置穿模
+    const wheelInfo = [];
     build({
-      g, bodyMat, darkMat, glassMat, accentMat,
+      g, bodyMat, darkMat, glassMat, accentMat, tireMat, hubMat, wheelInfo,
       frontWheels: this.frontWheels,
       tw: idTweak(id, (this.spec && this.spec.variant) || 0),
     });
@@ -2979,6 +3073,9 @@ export class Car {
       ring.name = 'ground-ring';
       g.add(ring);
     }
+
+    // 标志性细节包：4 只橙色卡钳 + 2 片碳纤前唇，合并成 1 个顶点色 Mesh
+    g.add(buildSignatureDetails(wheelInfo));
 
     g.scale.setScalar(1.2);
     if (this._realModel) attachRealModel(g, id);

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment } from './scenery.js?v=36';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } from './scenery.js?v=44';
+import { styleForTrack, styleById } from './styles.js?v=44';
+
+// 把风格库接入 resolveTheme：style 存在时优先返回其 biome（stage 8 优先级）
+setStyleResolver((id) => {
+  const st = styleById(id);
+  return st ? st.biome : null;
+});
 
 /**
  * 赛道定义：控制点构成闭合样条，运行时生成路面 / 路肩 / 围墙 / 检查点。
@@ -673,26 +680,58 @@ function memoTexture(key, make) {
   return tex;
 }
 
-function noiseTexture(base, spread, size = 256) {
-  return memoTexture(`noise|${base}|${spread}|${size}`, () => {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, size, size);
-  const img = ctx.getImageData(0, 0, size, size);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const n = (Math.random() - 0.5) * spread;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
-  }
-  ctx.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
+// 沥青：颗粒 + 车轮磨痕 + 天空反光带。256²，整页一张，随 RepeatWrapping 平铺。
+// 所有叠加层都在贴图边缘淡出，避免每 9m 出现一条接缝亮线。
+function asphaltTexture(size = 256) {
+  return memoTexture(`asphalt|v1|${size}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#414650';
+    ctx.fillRect(0, 0, size, size);
+
+    // 颗粒
+    const img = ctx.getImageData(0, 0, size, size);
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const n = (Math.random() - 0.5) * 20;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    }
+    ctx.putImageData(img, 0, 0);
+
+    // 车轮磨痕：u≈0.26 / 0.74 两条竖向暗带，左右淡出
+    for (const u of [0.26, 0.74]) {
+      const band = ctx.createLinearGradient((u - 0.11) * size, 0, (u + 0.11) * size, 0);
+      band.addColorStop(0, 'rgba(0,0,0,0)');
+      band.addColorStop(0.5, 'rgba(0,0,0,0.12)');
+      band.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = band;
+      ctx.fillRect((u - 0.11) * size, 0, 0.22 * size, size);
+    }
+    // 中央油渍微亮带
+    const oil = ctx.createLinearGradient(0.43 * size, 0, 0.57 * size, 0);
+    oil.addColorStop(0, 'rgba(150,168,182,0)');
+    oil.addColorStop(0.5, 'rgba(150,168,182,0.04)');
+    oil.addColorStop(1, 'rgba(150,168,182,0)');
+    ctx.fillStyle = oil;
+    ctx.fillRect(0.43 * size, 0, 0.14 * size, size);
+
+    // 天空反光带：沿路长方向的两条横向柔光，上下淡出
+    for (const [c, a] of [[0.34, 0.06], [0.72, 0.045]]) {
+      const g = ctx.createLinearGradient(0, (c - 0.1) * size, 0, (c + 0.1) * size);
+      g.addColorStop(0, 'rgba(190,210,225,0)');
+      g.addColorStop(0.5, `rgba(190,210,225,${a})`);
+      g.addColorStop(1, 'rgba(190,210,225,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, (c - 0.1) * size, size, 0.2 * size);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return tex;
   });
 }
 
@@ -766,8 +805,11 @@ export class Track {
 
     // 场景主题：必须在 halfWidth 最终确定之后解析——宽弯加宽会改宽度，
     // 场景摆放要按最终路幅留净距。
-    this.theme = resolveTheme(def);
-    this.palette = themePalette(this.theme);
+    // 风格优先：显式 def.style（换风格/编辑器）→ 稳定哈希；自绘且未选风格时回退旧主题解析。
+    this.style = styleForTrack(def);
+    this.styleId = this.style ? this.style.id : '';
+    this.theme = this.style ? this.style.biome : resolveTheme(def);
+    this.palette = this.style ? this.style.palette : themePalette(this.theme);
     this.scenery = null;    this.env = null;
 
     // 非闭环终点线提前到距末点 openBuffer 米处，给冲线后留出缓冲路面。
@@ -1574,9 +1616,9 @@ export class Track {
 
     // 沥青改受光材质：真阴影只会落在受光面上。ribbon 原本没有法线，
     // 直接换 Standard 会渲染成全黑，所以补一次顶点法线。
-    const asphaltTex = noiseTexture('#414650', 20);
+    const asphaltTex = asphaltTexture();
     const road = this._ribbon(0, this.width, 0.03,
-      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.9, metalness: 0 }), 9);
+      new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.7, metalness: 0 }), 9);
     road.name = 'road-surface';
     road.geometry.computeVertexNormals();
     road.receiveShadow = true;

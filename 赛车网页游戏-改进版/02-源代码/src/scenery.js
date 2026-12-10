@@ -53,6 +53,11 @@ function rgb(hex) {
   return c;
 }
 
+// '#rrggbb' + alpha → rgba() 字符串（Canvas 纹理叠加用）
+function withAlpha(hex, a) {
+  return `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+}
+
 /** 与 THREE 的 rotation.y 同向：yaw = -heading 时局部 +x 对齐赛道切线 */
 function rotXZ(dx, dz, yaw) {
   const c = Math.cos(yaw);
@@ -64,7 +69,7 @@ function rotXZ(dx, dz, yaw) {
 
 export const THEME_KEYS = ['shanghai', 'alpine', 'desert', 'harbor', 'canyon', 'stadium', 'ridge', 'park'];
 
-const PALETTES = {
+export const PALETTES = {
   shanghai: {
     label: '上海国际赛车场',
     skyTop: '#2b6ea8', skyHorizon: '#cfe3ee', skyBottom: '#e6eff3',
@@ -218,8 +223,17 @@ const KEYWORDS = [
   [/山脊|山道|山地|森林|纽博格林|斯帕|托斯卡纳|过山车/, 'ridge'],
 ];
 
+// 风格库由 track.js 注册（styles.js 依赖本文件的 PALETTES，不能反向 import）
+let styleBiomeResolver = null;
+export function setStyleResolver(fn) { styleBiomeResolver = fn; }
+
 export function resolveTheme(def) {
   if (!def) return 'park';
+  // 优先级：style > theme > ID_THEME > 名称关键词 > park（无 style 的老存档行为不变）
+  if (def.style && typeof styleBiomeResolver === 'function') {
+    const biome = styleBiomeResolver(def.style);
+    if (biome && PALETTES[biome]) return biome;
+  }
   if (def.theme && PALETTES[def.theme]) return def.theme;
   const id = String(def.id || '');
   if (ID_THEME[id]) return ID_THEME[id];
@@ -300,6 +314,29 @@ export function themeGroundTexture(key) {
     }
     ctx.putImageData(img, 0, 0);
 
+    // 天空色对称渐变：两端 alpha 归零，中间最亮，保证 RepeatWrapping 无缝
+    const skyGlow = ctx.createLinearGradient(0, 0, 0, S);
+    skyGlow.addColorStop(0, withAlpha(pal.skyHorizon, 0));
+    skyGlow.addColorStop(0.5, withAlpha(pal.skyHorizon, 0.1));
+    skyGlow.addColorStop(1, withAlpha(pal.skyHorizon, 0));
+    ctx.fillStyle = skyGlow;
+    ctx.fillRect(0, 0, S, S);
+
+    // 低对比反射带：一条冷白高光、一条暗湿带，只做明暗层次不抢路面
+    const sheen = ctx.createLinearGradient(0, S * 0.28, 0, S * 0.72);
+    sheen.addColorStop(0, withAlpha(pal.skyBottom, 0));
+    sheen.addColorStop(0.5, withAlpha(pal.skyBottom, 0.06));
+    sheen.addColorStop(1, withAlpha(pal.skyBottom, 0));
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, S * 0.28, S, S * 0.44);
+
+    const damp = ctx.createLinearGradient(0, S * 0.06, 0, S * 0.34);
+    damp.addColorStop(0, 'rgba(0,0,0,0)');
+    damp.addColorStop(0.5, 'rgba(0,0,0,0.05)');
+    damp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = damp;
+    ctx.fillRect(0, S * 0.06, S, S * 0.28);
+
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -350,7 +387,8 @@ export function sceneExtent(track) {
 }
 
 export function applyThemeEnvironment(scene, track, key) {
-  const pal = themePalette(key);
+  // 风格调色板优先：同一 biome 的 54 套风格靠 palette 区分太阳/雾/天穹氛围
+  const pal = (track && track.palette) || themePalette(key);
   const b = track.bounds;
   const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) || 1200;
   scene.background = themeSkyTexture(key);
@@ -1874,7 +1912,8 @@ export function buildScenery(track, key) {
   const ctx = makeCtx(track);
   const theme = key && BUILDERS[key] ? key : ctx.theme;
   ctx.theme = theme;
-  ctx.pal = themePalette(theme);
+  // 风格调色板优先，保证景物/天穹与赛道路缘、雾色同源
+  ctx.pal = (track && track.palette) || themePalette(theme);
   const group = new THREE.Group();
   group.name = 'scenery';
 

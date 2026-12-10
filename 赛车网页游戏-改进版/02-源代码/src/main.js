@@ -1,15 +1,16 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=42';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=42';
-import { AIController } from './ai.js?v=42';
-import { CARS, radarSvg } from './cars.js?v=42';
-import { DriftEffects } from './skid.js?v=42';
-import { resolveTheme } from './scenery.js?v=42';
-import { TrackEditor } from './editor.js?v=42';
-import { generateTracks } from './generated.js?v=42';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=42';
-import { AudioEngine } from './audio.js?v=42';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=42';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=50';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=50';
+import { AIController } from './ai.js?v=50';
+import { CARS, radarSvg } from './cars.js?v=50';
+import { DriftEffects } from './skid.js?v=50';
+import { resolveTheme } from './scenery.js?v=50';
+import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES } from './styles.js?v=50';
+import { TrackEditor } from './editor.js?v=50';
+import { generateTracks } from './generated.js?v=50';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=50';
+import { AudioEngine } from './audio.js?v=50';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=50';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -140,6 +141,8 @@ const DEFAULT_SAVE = {
   campaign: { stars: {}, best: {}, unlocked: 1 },
   settings: { ...DEFAULT_SETTINGS },
   myTracks: [],
+  // 赛道风格覆盖：stableTrackKey → styleId，「换一套风格」写入这里
+  styleOverrides: {},
 };
 
 // localStorage 可用性探测：隐私模式/禁用存储时 setItem 会抛错，游戏仍要能正常玩。
@@ -213,6 +216,9 @@ function withSaveDefaults(data) {
   out.ownedCars = Array.isArray(out.ownedCars) ? out.ownedCars : [];
   out.ownedItems = Array.isArray(out.ownedItems) ? out.ownedItems : [];
   out.myTracks = Array.isArray(out.myTracks) ? out.myTracks : [];
+  if (!out.styleOverrides || typeof out.styleOverrides !== 'object' || Array.isArray(out.styleOverrides)) {
+    out.styleOverrides = {};
+  }
   return out;
 }
 
@@ -338,6 +344,10 @@ function normalizeSettings() {
   const boost = Number(save.settings.aiBoost);
   save.settings.aiBoost = (Number.isFinite(boost) && boost >= 0 && boost <= 100) ? Math.round(boost) : 0;
   if (!Array.isArray(save.myTracks)) save.myTracks = [];
+  // 风格覆盖表：老存档没有该字段，补空对象即可（旧行为完全不变）
+  if (!save.styleOverrides || typeof save.styleOverrides !== 'object' || Array.isArray(save.styleOverrides)) {
+    save.styleOverrides = {};
+  }
   // 跑法按车辆 id 保存；忽略旧存档中的非法值与已不存在的车辆。
   const storedModes = save.settings.driveModes;
   save.settings.driveModes = {};
@@ -392,6 +402,7 @@ function persist() {
     campaign: save.campaign,
     settings: save.settings,
     myTracks: save.myTracks,
+    styleOverrides: save.styleOverrides,
   });
 }
 
@@ -600,13 +611,85 @@ function syncTouchControls() {
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
 renderer.setSize(window.innerWidth, window.innerHeight);
+// ACES 色调映射：统一高光压缩与暗部层次，为后续 PMREM 环境贴图打底
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
 // 实时阴影：软阴影边缘，mapSize 与范围在 sun 上配置
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 host.appendChild(renderer.domElement);
 
+// ---------------- 程序化环境贴图（PMREM） ----------------
+// 影棚天空场景只构建一份；PMREM 纹理绑定在生成它的 WebGL 上下文里，
+// 主场景与车库预览是两个独立 renderer，必须各自烘焙一次（WeakMap 记忆化）。
+const ENV_ENABLED = new URLSearchParams(location.search).get('quality') !== 'low'
+  && new URLSearchParams(location.search).get('env') !== '0';
+let studioSkyScene = null;
+
+function buildStudioSkyScene() {
+  if (studioSkyScene) return studioSkyScene;
+  const s = new THREE.Scene();
+  // 竖向渐变天穹：顶部冷蓝、地平线亮白、底部暗灰，给车漆提供柔和天光
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, '#8fc6ff');
+  grad.addColorStop(0.42, '#e8f2ff');
+  grad.addColorStop(0.52, '#ffffff');
+  grad.addColorStop(1, '#1a2026');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 16, 256);
+  const skyTex = new THREE.CanvasTexture(c);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+  s.add(new THREE.Mesh(
+    new THREE.SphereGeometry(60, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+  ));
+  // 柔光板：模拟影棚主光与轮廓光，PMREM 模糊后在车漆上形成高光条
+  const panels = [
+    { color: 0xffffff, w: 26, h: 10, pos: [0, 18, -34], rot: [0, 0, 0] },
+    { color: 0xbfe0ff, w: 18, h: 9, pos: [-32, 12, 8], rot: [0, Math.PI / 2, 0] },
+    { color: 0xffd9a8, w: 16, h: 8, pos: [30, 9, 12], rot: [0, -Math.PI / 2, 0] },
+    { color: 0xeaf4ff, w: 22, h: 6, pos: [0, 6, 34], rot: [Math.PI, 0, 0] },
+  ];
+  for (const p of panels) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(p.w, p.h),
+      new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide })
+    );
+    m.position.set(p.pos[0], p.pos[1], p.pos[2]);
+    m.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+    s.add(m);
+  }
+  // 深色地面圆盘：只贡献底部反射，避免车漆下半部分发白
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(60, 32),
+    new THREE.MeshBasicMaterial({ color: 0x14181c, side: THREE.DoubleSide })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -6;
+  s.add(floor);
+  studioSkyScene = s;
+  return s;
+}
+
+const studioEnvCache = new WeakMap();
+function studioEnvFor(r) {
+  if (!ENV_ENABLED || !r) return null;
+  if (studioEnvCache.has(r)) return studioEnvCache.get(r);
+  const pmrem = new THREE.PMREMGenerator(r);
+  const rt = pmrem.fromScene(buildStudioSkyScene(), 0.04);
+  pmrem.dispose();
+  studioEnvCache.set(r, rt.texture);
+  return rt.texture;
+}
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1110);
+// 环境反射：只对 Standard/Physical 材质生效，Lambert/Basic 需等材质升级后才可见
+scene.environment = studioEnvFor(renderer);
 
 // 3D 跟车相机：唯一视角。P2 分屏用独立的 cam3b，避免两套相机状态互相干扰
 const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
@@ -1716,9 +1799,14 @@ function ensurePreview() {
   if (!previewBox) return;
   if (!pvRenderer) {
     pvRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    // 车库预览是独立渲染器，色调映射必须单独设置，否则车漆观感与比赛场不一致
+    pvRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    pvRenderer.toneMappingExposure = 1.1;
     pvRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
     previewBox.appendChild(pvRenderer.domElement);
     pvScene = new THREE.Scene();
+    // 车库预览独立上下文，环境贴图必须单独烘焙一份（同 texture 不能跨上下文共享）
+    pvScene.environment = studioEnvFor(pvRenderer);
     pvScene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.2));
     const pvSun = new THREE.DirectionalLight(0xffffff, 1.2);
     pvSun.position.set(-40, 80, 30);
@@ -1875,6 +1963,12 @@ function showGarage() {
 }
 
 // ---------------- 赛道选择 ----------------
+// 赛道风格：存档覆盖优先，否则按稳定 key 哈希（见 styles.js）
+function styleForDef(def) {
+  const ov = save.styleOverrides[stableTrackKey(def)];
+  return styleForTrack(ov ? { ...def, style: ov } : def);
+}
+
 let trackListToken = 0;
 function buildTrackList() {
   // 分帧渲染的令牌：重复调用（切难度）时，上一轮未完成的分帧必须作废，
@@ -1900,6 +1994,7 @@ function buildTrackList() {
   const makers = TRACK_DEFS.map((def, i) => () => {
     const hd = hardenDef(def, diff);
     const sum = trackSummary(hd);          // 一次生成同时拿到长度与缩略图
+    const style = styleForDef(def);        // 稳定风格：同一赛道每次进入一致
     const bestRec = getGhostRecord(ghostKeyForDef(def, driveModeFor(CARS[state.carIndex])));
     const raceRec = getRaceRecord(raceKeyForDef(def, laps, driveModeFor(CARS[state.carIndex])));
     const card = document.createElement('button');
@@ -1920,6 +2015,7 @@ function buildTrackList() {
           ${raceRec ? `<span>最佳场 ${fmt(raceRec.raceTime)}</span>` : ''}
         </div>
         <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
+        ${style ? `<div class="t-style"><span class="t-style-name">风格 · ${style.name}</span><span class="skin-btn" title="换一套风格">换风格</span></div>` : ''}
       </div>
       <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
       <div class="tkey">${i < 9 ? i + 1 : 0}</div>
@@ -1929,6 +2025,20 @@ function buildTrackList() {
       e.stopPropagation();
       toggleMyTrack(def, 'builtin', e.currentTarget);
     });
+    // 换一套风格：确定性顺延，写入存档并只更新本卡文案（避免整列表重排）
+    const skinBtn = card.querySelector('.skin-btn');
+    if (skinBtn) {
+      skinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = stableTrackKey(def);
+        const cur = styleForDef(def);
+        const next = nextStyleAfter(cur ? cur.id : '');
+        save.styleOverrides[key] = next.id;
+        persist();
+        const label = card.querySelector('.t-style-name');
+        if (label) label.textContent = '风格 · ' + next.name;
+      });
+    }
     return card;
   });
 
@@ -2209,6 +2319,46 @@ function syncEditorOpts() {
   if (typeof editor.refresh === 'function') editor.refresh();
 }
 
+// ---------------- 编辑器风格选择 ----------------
+// 6 大系列、54 条风格：色卡用调色板常量生成渐变，纯代码无外部素材。
+let editorStyleId = null;
+let styleGridBuilt = false;
+
+function buildStyleGrid() {
+  if (styleGridBuilt) return;
+  const grid = document.getElementById('ed-style-grid');
+  if (!grid) return;
+  styleGridBuilt = true;
+  for (const series of STYLE_SERIES) {
+    const head = document.createElement('div');
+    head.className = 'es-group';
+    head.textContent = series.name;
+    grid.appendChild(head);
+    const wrap = document.createElement('div');
+    wrap.className = 'es-items';
+    for (const st of STYLES) {
+      if (st.series !== series.id) continue;
+      const p = st.palette;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'es-item';
+      btn.dataset.style = st.id;
+      btn.title = st.name;
+      btn.innerHTML = `<span class="es-swatch" style="background: linear-gradient(135deg, ${p.skyTop} 0 34%, ${p.ground} 34% 72%, ${p.accent} 72% 100%)"></span><span>${st.name}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        editorStyleId = st.id;
+        grid.querySelectorAll('.es-item.on').forEach((el) => el.classList.remove('on'));
+        btn.classList.add('on');
+        const label = document.getElementById('ed-style-name');
+        if (label) label.textContent = st.name;
+      });
+      wrap.appendChild(btn);
+    }
+    grid.appendChild(wrap);
+  }
+}
+
 function openEditor() {
   state.phase = 'editor';
   selectEl.classList.add('hidden');
@@ -2223,6 +2373,7 @@ function openEditor() {
   if (edBoost) edBoost.value = String((optBoost && optBoost.value) || save.settings.aiBoost || 0);
   syncAiBoostRows();
   syncEditorOpts();
+  buildStyleGrid();
   editor.open();
 }
 
@@ -2241,6 +2392,8 @@ function finishEditor() {
   if (edBoost && optBoost) optBoost.value = edBoost.value;
   const def = editor.finish();
   if (!def) return;
+  // 选中的风格写入自绘赛道 def，随整份数据存入 save.myTracks
+  if (editorStyleId) def.style = editorStyleId;
   editor.close();
   // 自绘赛道完成后自动进入「我的地图」，刷新/换图都不会丢
   collectTrack(def, 'custom');
@@ -2521,8 +2674,10 @@ function chooseTrack(def) {
     save.settings.aiBoost = state.aiBoost;
     persist();
   }
+  const styleOv = save.styleOverrides[stableTrackKey(def)];
   def = {
     ...def,
+    ...(styleOv ? { style: styleOv } : {}),
     difficulty: state.difficulty,
     laps,
     gateFractions: inheritGates

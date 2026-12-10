@@ -697,6 +697,27 @@
     flex-direction: column; margin-top: auto; gap: 10px;
   }
   .editor-side .editor-actions button { width: 100%; }
+  .editor-style { margin: 6px 0 10px; }
+  .es-title {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12px; color: #8fb3c0; margin-bottom: 6px;
+  }
+  .es-grid {
+    max-height: 190px; overflow-y: auto; display: flex; flex-direction: column;
+    gap: 6px; padding-right: 4px;
+    scrollbar-width: thin; scrollbar-color: rgba(53, 224, 255, 0.4) transparent;
+  }
+  .es-group { font-size: 11px; color: #6f95a3; margin: 4px 0 0; }
+  .es-items { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .es-item {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    border-radius: 8px; border: 1px solid rgba(120, 200, 220, 0.16);
+    background: rgba(8, 18, 22, 0.62); color: #c8dde4;
+    font-family: inherit; font-size: 11px; text-align: left; cursor: pointer;
+  }
+  .es-item:hover { border-color: rgba(53, 224, 255, 0.5); }
+  .es-item.on { border-color: #35e0ff; box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.35); }
+  .es-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   #editor-canvas {
     display: block;
     /* width/height 均 auto + max 双约束：按内在 1000:640 比例等比缩放，
@@ -896,6 +917,12 @@
   .tname { font-size: 16px; font-weight: 700; letter-spacing: 0.5px; }
   .tsub { margin-top: 5px; font-size: 12px; color: #7fa3b0; line-height: 1.5; }
   .tmeta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; font-size: 11px; color: #8fb3c0; }
+  .t-style { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 11px; color: #8fb3c0; }
+  .skin-btn {
+    cursor: pointer; padding: 1px 8px; border-radius: 6px; white-space: nowrap;
+    border: 1px solid rgba(143, 179, 192, 0.35); color: #9fd4e4;
+  }
+  .skin-btn:hover { color: #35e0ff; border-color: rgba(53, 224, 255, 0.5); }
   .t-diff {
     font-size: 11px; letter-spacing: 2px; color: #f5c451; margin-top: 2px;
   }
@@ -1771,6 +1798,10 @@ body:not(.touch-ui) #settings-touch { display: none; }
               </label>
               <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
             </div>
+            <div class="editor-style">
+              <div class="es-title"><span>赛道风格</span><span id="ed-style-name">默认</span></div>
+              <div class="es-grid" id="ed-style-grid"></div>
+            </div>
             <div class="panel-actions editor-actions">
               <button class="ghost" id="editor-startpick">选择起点</button>
               <button class="ghost" id="editor-clear">清除</button>
@@ -1826,6 +1857,6 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<script type="module" src="./src/main.js?v=42"></script>
+<script type="module" src="./src/main.js?v=50"></script>
 </body>
 </html>

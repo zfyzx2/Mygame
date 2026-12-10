@@ -20,7 +20,7 @@ const OUT = process.argv[2] || path.join(ROOT, 'dist', '赛车-单机版.html');
 
 // 依赖拓扑顺序：被依赖者在前
 const ORDER = [
-  'scenery.js', 'track.js', 'car.js', 'ai.js', 'cars-extra.js', 'cars.js',
+  'scenery.js', 'styles.js', 'track.js', 'car.js', 'ai.js', 'cars-extra.js', 'cars.js',
   'skid.js', 'editor.js', 'generated.js', 'shop.js', 'audio.js', 'ghost.js', 'main.js',
 ];
 
@@ -94,6 +94,21 @@ function build() {
   const VENDOR_MODS = [
     ['BufferGeometryUtils', 'BufferGeometryUtils.js'],
     ['GLTFLoader', 'GLTFLoader.js'],
+    // 环境/天空/几何（支线 B 阶段 2、5、6）
+    ['RoomEnvironment', 'RoomEnvironment.js'],
+    ['Sky', 'Sky.js'],
+    ['RoundedBoxGeometry', 'RoundedBoxGeometry.js'],
+    // 后处理链（支线 B 阶段 9 辉光）：被依赖者在前，EffectComposer 必须最后
+    ['Pass', 'Pass.js'],
+    ['CopyShader', 'CopyShader.js'],
+    ['LuminosityHighPassShader', 'LuminosityHighPassShader.js'],
+    ['OutputShader', 'OutputShader.js'],
+    ['ShaderPass', 'ShaderPass.js'],
+    ['MaskPass', 'MaskPass.js'],
+    ['RenderPass', 'RenderPass.js'],
+    ['UnrealBloomPass', 'UnrealBloomPass.js'],
+    ['OutputPass', 'OutputPass.js'],
+    ['EffectComposer', 'EffectComposer.js'],
   ];
   for (const [id, file] of VENDOR_MODS) {
     const src = read(path.join(ROOT, 'vendor', file));
