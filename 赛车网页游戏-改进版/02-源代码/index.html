@@ -611,6 +611,7 @@
     padding: 8px; border-radius: 12px; text-align: left; cursor: pointer;
     background: linear-gradient(165deg, rgba(20, 34, 40, 0.9), rgba(9, 15, 18, 0.95));
     border: 1px solid rgba(120, 200, 220, 0.14); color: inherit; font-family: inherit;
+    position: relative;
   }
   .gen-card:hover { border-color: rgba(53, 224, 255, 0.5); }
   .gen-card .thumb { padding: 2px; }
@@ -622,6 +623,55 @@
     font-size: 9px; color: #7fa3b0; margin-top: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+
+  /* ---------- 我的地图（收藏 / 自绘） ---------- */
+  .mymap-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    flex: 0 0 auto; margin-bottom: 12px;
+  }
+  .mymap-filter {
+    padding: 5px 14px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    color: #9fc0cc; background: transparent;
+    border: 1px solid rgba(120, 200, 220, 0.25);
+  }
+  .mymap-filter.active {
+    color: #041418; background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+    border-color: transparent;
+  }
+  .mymap-count { margin-left: auto; font-size: 11px; color: #7fa3b0; }
+  .my-card { cursor: pointer; }
+  .my-thumb-wrap { position: relative; }
+  .my-badge {
+    position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    color: #ffd166; background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 209, 102, 0.5);
+  }
+  .my-badge.short { color: #9fd4e4; border-color: rgba(159, 212, 228, 0.35); }
+  .my-tag-row { display: flex; gap: 8px; margin-top: 8px; }
+  .my-tag-row button {
+    flex: 1 1 0; min-width: 0; padding: 5px 0; border-radius: 8px; cursor: pointer;
+    font-family: inherit; font-size: 11px; font-weight: 700;
+    color: #cfe9f2; background: rgba(53, 224, 255, 0.08);
+    border: 1px solid rgba(53, 224, 255, 0.3);
+  }
+  .my-tag-row .my-del { color: #ff9aa2; background: rgba(255, 90, 100, 0.08); border-color: rgba(255, 90, 100, 0.3); }
+  .mymap-empty {
+    grid-column: 1 / -1; padding: 40px 0; text-align: center;
+    font-size: 13px; line-height: 2; color: #7fa3b0;
+  }
+  /* 赛道卡左上角收藏星标 */
+  .fav-btn {
+    position: absolute; top: 9px; left: 9px; z-index: 2;
+    width: 26px; height: 26px; border-radius: 8px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; line-height: 1;
+    color: #7fa3b0; background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(120, 200, 220, 0.25);
+  }
+  .fav-btn:hover { color: #ffd166; border-color: rgba(255, 209, 102, 0.6); }
+  .fav-btn.on { color: #ffd166; border-color: rgba(255, 209, 102, 0.7); background: rgba(255, 209, 102, 0.12); }
 
   /* ---------- 自绘赛道 ---------- */
   #editor-status.warn { color: #ffd166; letter-spacing: 1px; }
@@ -761,6 +811,14 @@
     background: rgba(0, 0, 0, 0.35); color: #e9f3f7;
     border: 1px solid rgba(120, 200, 220, 0.3);
   }
+  /* 7+ 极限档的额外加成：数字输入框，玩家自己填百分比 */
+  .track-opts input[type="number"], .editor-opts input[type="number"] {
+    width: 62px; padding: 5px 6px; border-radius: 6px;
+    font-family: inherit; font-size: 12px; text-align: center;
+    background: rgba(0, 0, 0, 0.35); color: #ffd166;
+    border: 1px solid rgba(255, 209, 102, 0.4);
+  }
+  #opt-ai-boost-row.hidden, #ed-ai-boost-row.hidden { display: none; }
   /* 赛道区：左侧九宫格 + 右侧竖排入口按钮（按草图），按钮不再占用赛道高度 */
   .track-main {
     display: flex; gap: 16px; flex: 1 1 auto; min-height: 0;
@@ -1045,6 +1103,12 @@
     #car-confirm, #car-confirm-duo { padding: 9px 0; font-size: 13px; }
     .drive-mode-desc { display: none; }
     .duo-grid { max-height: 60vh; overflow-y: auto; }
+    /* 矮屏横屏：三个入口按钮压缩，避免第三行「我的地图」被挤出面板 */
+    .track-entry-row { gap: 8px; }
+    .track-entry-btn { padding: 8px 10px; gap: 8px; }
+    .track-entry-btn .te-ico { width: 30px; height: 30px; font-size: 18px; border-radius: 8px; }
+    .track-entry-btn .te-text b { font-size: 13px; letter-spacing: 0; }
+    .track-entry-btn .te-text small { font-size: 9px; }
   }
 
   /* ---------- 氮气条 / 漂移奖励 / 氮气视觉 ---------- */
@@ -1172,17 +1236,37 @@
   -webkit-user-select: none;
   user-select: none;
   z-index: 80;
+}
+/* 只给 HUD 内部的静态子元素补定位；小地图本身是 absolute，改成 relative 会跳位 */
+.hud-editing .hud-top [data-hud-drag] {
   position: relative;
 }
+/* 当前选中的组件用实线高亮，避免不知道 ± 在调哪一个 */
+.hud-editing [data-hud-drag].hud-edit-sel {
+  outline: 2px solid var(--cyan);
+  outline-offset: 5px;
+}
+/* 编辑时强制露出平时隐藏/透明的组件，保证每一项都能看见、能拖 */
+body.hud-editing .hud-top.hidden { display: flex !important; }
+/* 窄屏媒体查询会隐藏品牌块，编辑时也要露出来才能看见、能拖 */
+body.hud-editing #hud1 .brand,
+body.hud-editing #hud2 .brand { display: flex !important; }
+body.hud-editing .minimap { display: block !important; }
+body.hud-editing .drift-dial { opacity: 1 !important; }
+body.hud-editing .hint { display: none !important; }
 .hud-edit-bar {
   position: fixed;
   left: 50%;
-  top: 12px;
+  /* 放到底部居中：避免压住顶部 HUD，也避免窄屏裁掉右侧按钮 */
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 300;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 8px;
+  max-width: calc(100vw - 20px);
   padding: 9px 12px;
   border-radius: 12px;
   background: rgba(8, 16, 26, .94);
@@ -1192,7 +1276,8 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
 }
 .hud-edit-bar.hidden { display: none; }
-.hud-edit-bar span { margin-right: 6px; white-space: nowrap; }
+/* 提示文字独占一行，按钮换行排列，窄屏不会超出视口 */
+.hud-edit-bar span { width: 100%; text-align: center; white-space: normal; }
 .hud-edit-bar b { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .hud-edit-bar button {
   padding: 6px 12px;
@@ -1231,7 +1316,7 @@ body.btn-editing .touch-steer { transition: none; }
 body.btn-editing [data-touch-edit] { outline: 2px dashed rgba(53, 224, 255, .5); outline-offset: 3px; }
 body.btn-editing [data-touch-edit].touch-edit-sel { outline: 2px solid #35e0ff; outline-offset: 3px; }
 body.btn-editing #touch-edit-bar { display: flex; }
-#touch-edit-bar { flex-wrap: wrap; justify-content: center; max-width: 96vw; row-gap: 6px; }
+#touch-edit-bar { flex-wrap: wrap; justify-content: center; max-width: 96vw; row-gap: 6px; top: 12px; bottom: auto; }
 #touch-edit-bar span { white-space: normal; width: 100%; text-align: center; }
 body:not(.touch-ui) #settings-touch { display: none; }
 </style>
@@ -1517,11 +1602,30 @@ body:not(.touch-ui) #settings-touch { display: none; }
         <div class="track-opts">
           <label>难度
             <select id="opt-diff">
-              <option value="1">新手</option>
-              <option value="2" selected>普通</option>
-              <option value="3">困难</option>
-              <option value="4">大师</option>
+              <option value="1">卡丁</option>
+              <option value="2" selected>拉力</option>
+              <option value="3">大陆</option>
+              <option value="4">天空</option>
+              <option value="5">恒月</option>
+              <option value="6">耀阳</option>
+              <option value="7">星辰</option>
             </select>
+          </label>
+          <label>AI 对手实力
+            <select id="opt-ai">
+              <option value="1">1 · 新手</option>
+              <option value="2">2 · 休闲</option>
+              <option value="3">3 · 普通</option>
+              <option value="4" selected>4 · 标准</option>
+              <option value="5">5 · 困难</option>
+              <option value="6">6 · 精英</option>
+              <option value="7">7 · 大师</option>
+              <option value="8">7+ · 极限</option>
+            </select>
+          </label>
+          <label id="opt-ai-boost-row" class="hidden">额外加成
+            <input type="number" id="opt-ai-boost" min="0" max="100" step="1" value="0" />
+            <span>%</span>
           </label>
           <label>圈数
             <select id="opt-laps">
@@ -1556,6 +1660,10 @@ body:not(.touch-ui) #settings-touch { display: none; }
               <span class="te-ico">✦</span>
               <span class="te-text"><b>AI 生成</b><small>随机 30 条赛道</small></span>
             </button>
+            <button class="track-entry-btn" id="entry-mymaps" type="button">
+              <span class="te-ico">★</span>
+              <span class="te-text"><b>我的地图</b><small>收藏与自绘赛道</small></span>
+            </button>
           </div>
         </div>
         <div class="panel-actions">
@@ -1574,6 +1682,25 @@ body:not(.touch-ui) #settings-touch { display: none; }
         <div class="panel-actions">
           <button class="ghost" id="gen-back">返回</button>
           <button id="gen-reroll">重新生成 30 条</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="mymaps">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">我的地图</div>
+          <div class="sub">MY MAPS · 收藏 / 自绘 · 可标记长途</div>
+        </div>
+        <div class="mymap-bar">
+          <button class="mymap-filter active" data-filter="all">全部</button>
+          <button class="mymap-filter" data-filter="long">长途</button>
+          <button class="mymap-filter" data-filter="short">短途</button>
+          <span class="mymap-count" id="mymap-count"></span>
+        </div>
+        <div class="gen-list" id="mymap-list"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="mymap-back">返回</button>
         </div>
       </div>
     </div>
@@ -1608,6 +1735,22 @@ body:not(.touch-ui) #settings-touch { display: none; }
                   <option>4</option>
                   <option>5</option>
                 </select>
+              </label>
+              <label>AI 对手实力
+                <select id="ed-ai">
+                  <option value="1">1 · 新手</option>
+                  <option value="2">2 · 休闲</option>
+                  <option value="3">3 · 普通</option>
+                  <option value="4" selected>4 · 标准</option>
+                  <option value="5">5 · 困难</option>
+                  <option value="6">6 · 精英</option>
+                  <option value="7">7 · 大师</option>
+                  <option value="8">7+ · 极限</option>
+                </select>
+              </label>
+              <label id="ed-ai-boost-row" class="hidden">额外加成
+                <input type="number" id="ed-ai-boost" min="0" max="100" step="1" value="0" />
+                <span>%</span>
               </label>
               <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
             </div>
@@ -1652,7 +1795,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="hud-edit-small">−</button>
   <b id="hud-edit-scale">100%</b>
   <button id="hud-edit-big">+</button>
-  <button id="hud-edit-save">保存</button>
+  <button id="hud-edit-cancel">撤销</button>
   <button id="hud-edit-reset">重置</button>
   <button id="hud-edit-exit">完成</button>
 </div>
@@ -1666,6 +1809,6 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<script type="module" src="./src/main.js?v=34"></script>
+<script type="module" src="./src/main.js?v=38"></script>
 </body>
 </html>

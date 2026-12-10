@@ -611,6 +611,7 @@
     padding: 8px; border-radius: 12px; text-align: left; cursor: pointer;
     background: linear-gradient(165deg, rgba(20, 34, 40, 0.9), rgba(9, 15, 18, 0.95));
     border: 1px solid rgba(120, 200, 220, 0.14); color: inherit; font-family: inherit;
+    position: relative;
   }
   .gen-card:hover { border-color: rgba(53, 224, 255, 0.5); }
   .gen-card .thumb { padding: 2px; }
@@ -622,6 +623,55 @@
     font-size: 9px; color: #7fa3b0; margin-top: 2px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+
+  /* ---------- 我的地图（收藏 / 自绘） ---------- */
+  .mymap-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    flex: 0 0 auto; margin-bottom: 12px;
+  }
+  .mymap-filter {
+    padding: 5px 14px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    color: #9fc0cc; background: transparent;
+    border: 1px solid rgba(120, 200, 220, 0.25);
+  }
+  .mymap-filter.active {
+    color: #041418; background: linear-gradient(90deg, #35e0ff, #6ff0c0);
+    border-color: transparent;
+  }
+  .mymap-count { margin-left: auto; font-size: 11px; color: #7fa3b0; }
+  .my-card { cursor: pointer; }
+  .my-thumb-wrap { position: relative; }
+  .my-badge {
+    position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 999px;
+    font-size: 10px; font-weight: 700; letter-spacing: 1px;
+    color: #ffd166; background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 209, 102, 0.5);
+  }
+  .my-badge.short { color: #9fd4e4; border-color: rgba(159, 212, 228, 0.35); }
+  .my-tag-row { display: flex; gap: 8px; margin-top: 8px; }
+  .my-tag-row button {
+    flex: 1 1 0; min-width: 0; padding: 5px 0; border-radius: 8px; cursor: pointer;
+    font-family: inherit; font-size: 11px; font-weight: 700;
+    color: #cfe9f2; background: rgba(53, 224, 255, 0.08);
+    border: 1px solid rgba(53, 224, 255, 0.3);
+  }
+  .my-tag-row .my-del { color: #ff9aa2; background: rgba(255, 90, 100, 0.08); border-color: rgba(255, 90, 100, 0.3); }
+  .mymap-empty {
+    grid-column: 1 / -1; padding: 40px 0; text-align: center;
+    font-size: 13px; line-height: 2; color: #7fa3b0;
+  }
+  /* 赛道卡左上角收藏星标 */
+  .fav-btn {
+    position: absolute; top: 9px; left: 9px; z-index: 2;
+    width: 26px; height: 26px; border-radius: 8px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; line-height: 1;
+    color: #7fa3b0; background: rgba(0, 0, 0, 0.45);
+    border: 1px solid rgba(120, 200, 220, 0.25);
+  }
+  .fav-btn:hover { color: #ffd166; border-color: rgba(255, 209, 102, 0.6); }
+  .fav-btn.on { color: #ffd166; border-color: rgba(255, 209, 102, 0.7); background: rgba(255, 209, 102, 0.12); }
 
   /* ---------- 自绘赛道 ---------- */
   #editor-status.warn { color: #ffd166; letter-spacing: 1px; }
@@ -761,6 +811,14 @@
     background: rgba(0, 0, 0, 0.35); color: #e9f3f7;
     border: 1px solid rgba(120, 200, 220, 0.3);
   }
+  /* 7+ 极限档的额外加成：数字输入框，玩家自己填百分比 */
+  .track-opts input[type="number"], .editor-opts input[type="number"] {
+    width: 62px; padding: 5px 6px; border-radius: 6px;
+    font-family: inherit; font-size: 12px; text-align: center;
+    background: rgba(0, 0, 0, 0.35); color: #ffd166;
+    border: 1px solid rgba(255, 209, 102, 0.4);
+  }
+  #opt-ai-boost-row.hidden, #ed-ai-boost-row.hidden { display: none; }
   /* 赛道区：左侧九宫格 + 右侧竖排入口按钮（按草图），按钮不再占用赛道高度 */
   .track-main {
     display: flex; gap: 16px; flex: 1 1 auto; min-height: 0;
@@ -1045,6 +1103,12 @@
     #car-confirm, #car-confirm-duo { padding: 9px 0; font-size: 13px; }
     .drive-mode-desc { display: none; }
     .duo-grid { max-height: 60vh; overflow-y: auto; }
+    /* 矮屏横屏：三个入口按钮压缩，避免第三行「我的地图」被挤出面板 */
+    .track-entry-row { gap: 8px; }
+    .track-entry-btn { padding: 8px 10px; gap: 8px; }
+    .track-entry-btn .te-ico { width: 30px; height: 30px; font-size: 18px; border-radius: 8px; }
+    .track-entry-btn .te-text b { font-size: 13px; letter-spacing: 0; }
+    .track-entry-btn .te-text small { font-size: 9px; }
   }
 
   /* ---------- 氮气条 / 漂移奖励 / 氮气视觉 ---------- */
@@ -1172,17 +1236,37 @@
   -webkit-user-select: none;
   user-select: none;
   z-index: 80;
+}
+/* 只给 HUD 内部的静态子元素补定位；小地图本身是 absolute，改成 relative 会跳位 */
+.hud-editing .hud-top [data-hud-drag] {
   position: relative;
 }
+/* 当前选中的组件用实线高亮，避免不知道 ± 在调哪一个 */
+.hud-editing [data-hud-drag].hud-edit-sel {
+  outline: 2px solid var(--cyan);
+  outline-offset: 5px;
+}
+/* 编辑时强制露出平时隐藏/透明的组件，保证每一项都能看见、能拖 */
+body.hud-editing .hud-top.hidden { display: flex !important; }
+/* 窄屏媒体查询会隐藏品牌块，编辑时也要露出来才能看见、能拖 */
+body.hud-editing #hud1 .brand,
+body.hud-editing #hud2 .brand { display: flex !important; }
+body.hud-editing .minimap { display: block !important; }
+body.hud-editing .drift-dial { opacity: 1 !important; }
+body.hud-editing .hint { display: none !important; }
 .hud-edit-bar {
   position: fixed;
   left: 50%;
-  top: 12px;
+  /* 放到底部居中：避免压住顶部 HUD，也避免窄屏裁掉右侧按钮 */
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 300;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 8px;
+  max-width: calc(100vw - 20px);
   padding: 9px 12px;
   border-radius: 12px;
   background: rgba(8, 16, 26, .94);
@@ -1192,7 +1276,8 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
 }
 .hud-edit-bar.hidden { display: none; }
-.hud-edit-bar span { margin-right: 6px; white-space: nowrap; }
+/* 提示文字独占一行，按钮换行排列，窄屏不会超出视口 */
+.hud-edit-bar span { width: 100%; text-align: center; white-space: normal; }
 .hud-edit-bar b { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
 .hud-edit-bar button {
   padding: 6px 12px;
@@ -1231,7 +1316,7 @@ body.btn-editing .touch-steer { transition: none; }
 body.btn-editing [data-touch-edit] { outline: 2px dashed rgba(53, 224, 255, .5); outline-offset: 3px; }
 body.btn-editing [data-touch-edit].touch-edit-sel { outline: 2px solid #35e0ff; outline-offset: 3px; }
 body.btn-editing #touch-edit-bar { display: flex; }
-#touch-edit-bar { flex-wrap: wrap; justify-content: center; max-width: 96vw; row-gap: 6px; }
+#touch-edit-bar { flex-wrap: wrap; justify-content: center; max-width: 96vw; row-gap: 6px; top: 12px; bottom: auto; }
 #touch-edit-bar span { white-space: normal; width: 100%; text-align: center; }
 body:not(.touch-ui) #settings-touch { display: none; }
 </style>
@@ -1517,11 +1602,30 @@ body:not(.touch-ui) #settings-touch { display: none; }
         <div class="track-opts">
           <label>难度
             <select id="opt-diff">
-              <option value="1">新手</option>
-              <option value="2" selected>普通</option>
-              <option value="3">困难</option>
-              <option value="4">大师</option>
+              <option value="1">卡丁</option>
+              <option value="2" selected>拉力</option>
+              <option value="3">大陆</option>
+              <option value="4">天空</option>
+              <option value="5">恒月</option>
+              <option value="6">耀阳</option>
+              <option value="7">星辰</option>
             </select>
+          </label>
+          <label>AI 对手实力
+            <select id="opt-ai">
+              <option value="1">1 · 新手</option>
+              <option value="2">2 · 休闲</option>
+              <option value="3">3 · 普通</option>
+              <option value="4" selected>4 · 标准</option>
+              <option value="5">5 · 困难</option>
+              <option value="6">6 · 精英</option>
+              <option value="7">7 · 大师</option>
+              <option value="8">7+ · 极限</option>
+            </select>
+          </label>
+          <label id="opt-ai-boost-row" class="hidden">额外加成
+            <input type="number" id="opt-ai-boost" min="0" max="100" step="1" value="0" />
+            <span>%</span>
           </label>
           <label>圈数
             <select id="opt-laps">
@@ -1556,6 +1660,10 @@ body:not(.touch-ui) #settings-touch { display: none; }
               <span class="te-ico">✦</span>
               <span class="te-text"><b>AI 生成</b><small>随机 30 条赛道</small></span>
             </button>
+            <button class="track-entry-btn" id="entry-mymaps" type="button">
+              <span class="te-ico">★</span>
+              <span class="te-text"><b>我的地图</b><small>收藏与自绘赛道</small></span>
+            </button>
           </div>
         </div>
         <div class="panel-actions">
@@ -1574,6 +1682,25 @@ body:not(.touch-ui) #settings-touch { display: none; }
         <div class="panel-actions">
           <button class="ghost" id="gen-back">返回</button>
           <button id="gen-reroll">重新生成 30 条</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="select hidden" id="mymaps">
+      <div class="select-panel">
+        <div class="select-head">
+          <div class="title">我的地图</div>
+          <div class="sub">MY MAPS · 收藏 / 自绘 · 可标记长途</div>
+        </div>
+        <div class="mymap-bar">
+          <button class="mymap-filter active" data-filter="all">全部</button>
+          <button class="mymap-filter" data-filter="long">长途</button>
+          <button class="mymap-filter" data-filter="short">短途</button>
+          <span class="mymap-count" id="mymap-count"></span>
+        </div>
+        <div class="gen-list" id="mymap-list"></div>
+        <div class="panel-actions">
+          <button class="ghost" id="mymap-back">返回</button>
         </div>
       </div>
     </div>
@@ -1608,6 +1735,22 @@ body:not(.touch-ui) #settings-touch { display: none; }
                   <option>4</option>
                   <option>5</option>
                 </select>
+              </label>
+              <label>AI 对手实力
+                <select id="ed-ai">
+                  <option value="1">1 · 新手</option>
+                  <option value="2">2 · 休闲</option>
+                  <option value="3">3 · 普通</option>
+                  <option value="4" selected>4 · 标准</option>
+                  <option value="5">5 · 困难</option>
+                  <option value="6">6 · 精英</option>
+                  <option value="7">7 · 大师</option>
+                  <option value="8">7+ · 极限</option>
+                </select>
+              </label>
+              <label id="ed-ai-boost-row" class="hidden">额外加成
+                <input type="number" id="ed-ai-boost" min="0" max="100" step="1" value="0" />
+                <span>%</span>
               </label>
               <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
             </div>
@@ -1645,7 +1788,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="hud-edit-small">−</button>
   <b id="hud-edit-scale">100%</b>
   <button id="hud-edit-big">+</button>
-  <button id="hud-edit-save">保存</button>
+  <button id="hud-edit-cancel">撤销</button>
   <button id="hud-edit-reset">重置</button>
   <button id="hud-edit-exit">完成</button>
 </div>
@@ -1659,7 +1802,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=2c745dcc3ea578f388522c92a991e29c at=2026-12-03T09:15:36.019Z -->
+<!-- BUILD src-hash=f01ee4494fe583943dbb8067a6983a1d at=2026-12-10T04:51:49.536Z -->
 <script>
 (function(){
 'use strict';
@@ -58276,9 +58419,10 @@ function measureTrack(def) {
 // ---------------- 难度改造 ----------------
 // 难度不再用绝对宽度覆盖（那会让 9 条赛道在同一难度下一样宽、失去个性），
 // 改为以每条赛道自己的 baseWidth 为基准缩放：宽赛道依然宽，窄赛道依然窄。
-const WIDTH_SCALE = [1.2, 1.0, 0.88, 0.78];
-const DIFF_BUMPS = [0, 1, 2, 3];
-const DIFF_SMOOTH = [1, 0.55, 0.28, 0.14];
+// 难度改造：1~4 档沿用原表，5~7 档继续收窄、加发夹、减小平滑
+const WIDTH_SCALE = [1.2, 1.0, 0.88, 0.78, 0.7, 0.64, 0.58];
+const DIFF_BUMPS = [0, 1, 2, 3, 4, 5, 6];
+const DIFF_SMOOTH = [1, 0.55, 0.28, 0.14, 0.1, 0.075, 0.055];
 
 function pointSegDist(px, pz, ax, az, bx, bz) {
   const dx = bx - ax;
@@ -58366,7 +58510,7 @@ function addHairpins(points, count, halfWidth) {
  * 返回新的 def，不修改原对象。
  */
 function hardenDef(def, difficulty) {
-  const diff = Math.max(1, Math.min(4, Math.round(Number(difficulty) || def.difficulty || 2)));
+  const diff = Math.max(1, Math.min(7, Math.round(Number(difficulty) || def.difficulty || 2)));
   const width = Math.max(14, Math.min(34, Math.round((def.baseWidth || def.width || 20) * WIDTH_SCALE[diff - 1])));
   const closed = def.closed !== false;
   // noHairpins：自身上跨的赛道（8 字）不能被插入发夹，否则交叉拓扑会被打乱
@@ -58501,7 +58645,7 @@ class Track {
   constructor(def) {
     this.def = def;
     this.closed = def.closed !== false;
-    this.difficulty = Math.max(1, Math.min(4, Math.round(def.difficulty || 2)));
+    this.difficulty = Math.max(1, Math.min(7, Math.round(def.difficulty || 2)));
     this.width = Math.max(14, Math.min(48, def.width || 20));
     this.halfWidth = this.width / 2;
     this.gateFractions = def.gateFractions || [0.25, 0.5, 0.75];
@@ -58535,6 +58679,10 @@ class Track {
     // AI 于是"物理上没抓地"，高速弯必然打滑。这里按沙带宽度反推可用内侧空间。
     this._lineInset = Math.max(0.8, Math.min(5.5, this.halfWidth - this.sandWidth - 1.6));
 
+    // AI 计算强度 4 档：难度 1~2 低、3~4 中、5~6 高、7 最高。
+    // 只影响最优行车线的迭代次数与采样精度，不改车辆物理，也不新增设置项。
+    this.computeTier = Math.min(4, Math.ceil(this.difficulty / 2));
+
     // 场景主题：必须在 halfWidth 最终确定之后解析——宽弯加宽会改宽度，
     // 场景摆放要按最终路幅留净距。
     this.theme = resolveTheme(def);
@@ -58560,8 +58708,9 @@ class Track {
     this.group.add(this.overhead);
     this.gates = [];
     this._build();
-    this._buildSpeedProfile();
+    // 先算行车线，速度曲线改为按行车线真实曲率生成，弯速与走线一致
     this._buildRacingLine();
+    this._buildSpeedProfile();
   }
 
   // ---------- 路径 ----------
@@ -58976,55 +59125,175 @@ class Track {
     return this.racingLine[this.indexAt(s)];
   }
 
-  // ---------- AI 数据 ----------
-  _buildSpeedProfile() {
-    const n = this.count;
-    const VMAX = 100;      // 参考上限（具体车辆由 AI 按自身极速/抓地修正）
-    const GRIP = 18;       // 参考抓地力
-    const DECEL = 26;
-    const lineInset = this._lineInset;
-    const prof = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      const k = Math.abs(this.samples[i].k);
-      let v = VMAX;
-      if (k > 1e-5) {
-        const radius = 1 / k;
-        // 内线半径更小，按实际走线给一个保守上限
-        const effRadius = Math.max(10, radius - lineInset);
-        v = Math.min(VMAX, Math.sqrt(GRIP * effRadius));
-      }
-      prof[i] = v;
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      for (let i = n - 1; i >= 0; i--) {
-        const next = prof[(i + 1) % n];
-        const allowed = Math.sqrt(next * next + 2 * DECEL * this.step);
-        if (allowed < prof[i]) prof[i] = allowed;
-      }
-    }
-    this.speedProfile = prof;
+  /**
+   * 指定里程处允许的横向偏移范围（已避开弯内沙带与外侧路缘）。
+   * AI 换线时用它夹取偏移，防止为了「换路线」压进沙地。
+   */
+  lineRangeAt(s) {
+    const i = this.indexAt(s);
+    if (!this._lineLo || !this._lineHi) return { lo: -this.halfWidth + 2, hi: this.halfWidth - 2 };
+    return { lo: this._lineLo[i], hi: this._lineHi[i] };
   }
 
-  _buildRacingLine() {
+  // ---------- AI 数据 ----------
+  /**
+   * 参考行车线的横向可用范围：
+   * - 弯道内侧要避开沙带（沙地会大幅降低抓地），上限为 _lineInset；
+   * - 外侧是正常路面，留 2.4m 安全边距，宽赛道再封顶 16m，避免贴墙走线。
+   * 沙带只铺在 |k| ≥ sandCurv 的弯内，因此同一段直道两侧都可用。
+   */
+  _lineLimits() {
     const n = this.count;
-    const inner = this._lineInset;
-    let arr = new Float32Array(n);
+    const inside = this._lineInset;
+    const outer = Math.max(inside, Math.min(this.halfWidth - 2.4, 16));
+    const lo = new Float32Array(n);
+    const hi = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const k = this.samples[i].k;
-      // 弯道内侧：右弯（k>0）内侧为 +offset，左弯（k<0）内侧为 -offset
-      arr[i] = Math.abs(k) < 1e-5 ? 0 : Math.sign(k) * inner;
+      lo[i] = -outer;
+      hi[i] = outer;
+      if (Math.abs(k) >= this.sandCurv) {
+        // 右弯（k>0）内侧为 +offset，左弯内侧为 -offset
+        if (k > 0) hi[i] = Math.min(hi[i], inside);
+        else lo[i] = Math.max(lo[i], -inside);
+      }
+    }
+    return { lo, hi };
+  }
+
+  /**
+   * 最优行车线：最小曲率松弛。
+   * 弯心处贴向内侧可用极限，直道回中，再被相邻点反复拉向弦中点，
+   * 把弯道曲率摊到更长的过渡段上，形成比「固定内线 + 大半径模糊」更圆顺的走线。
+   * 迭代次数由 computeTier 决定，低难度少算、最高难度收敛更充分。
+   */
+  _buildRacingLine() {
+    const n = this.count;
+    const { lo, hi } = this._lineLimits();
+    // 缓存一份横向可用范围，供 AI 换线 / 外部自动驾驶查询，避免重复计算
+    this._lineLo = lo;
+    this._lineHi = hi;
+    const idx = (i) => (this.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+
+    // 初值：弯道贴内侧极限，直道居中；先大半径模糊一次，
+    // 保证最低计算档位也有足够长的平滑过渡，不会在弯口突然折向。
+    let off = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = this.samples[i].k;
+      const seed = Math.abs(k) >= this.sandCurv ? Math.sign(k) * this._lineInset : 0;
+      off[i] = Math.max(lo[i], Math.min(hi[i], seed));
     }
     const blur = (src, radius) => {
       const out = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         let sum = 0;
-        for (let j = -radius; j <= radius; j++) sum += src[(i + j + n) % n];
+        for (let j = -radius; j <= radius; j++) sum += src[idx(i + j)];
         out[i] = sum / (radius * 2 + 1);
       }
       return out;
     };
-    arr = blur(blur(arr, 22), 22);
+    off = blur(blur(off, 22), 22);
+
+    const qx = new Float32Array(n);
+    const qz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = this.samples[i];
+      qx[i] = p.x + p.nx * off[i];
+      qz[i] = p.z + p.nz * off[i];
+    }
+    const iters = [40, 90, 160, 260][this.computeTier - 1];
+    const damp = 0.45;
+    for (let it = 0; it < iters; it++) {
+      // 前后交替扫描，避免单向更新把整条线往一侧推
+      const forward = (it & 1) === 0;
+      for (let step = 0; step < n; step++) {
+        const i = forward ? step : n - 1 - step;
+        const p = this.samples[i];
+        const a = idx(i - 1);
+        const b = idx(i + 1);
+        const mx = (qx[a] + qx[b]) * 0.5;
+        const mz = (qz[a] + qz[b]) * 0.5;
+        const target = (mx - p.x) * p.nx + (mz - p.z) * p.nz;
+        let o = off[i] + (target - off[i]) * damp;
+        if (o < lo[i]) o = lo[i];
+        else if (o > hi[i]) o = hi[i];
+        off[i] = o;
+        qx[i] = p.x + p.nx * o;
+        qz[i] = p.z + p.nz * o;
+      }
+    }
+
+    // 轻微平滑，抹掉采样级锯齿；平滑后再夹一次边界
+    const blurR = this.computeTier >= 3 ? 2 : 3;
+    let arr = off;
+    for (let pass = 0; pass < 2; pass++) {
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = -blurR; j <= blurR; j++) sum += arr[idx(i + j)];
+        const o = sum / (blurR * 2 + 1);
+        out[i] = Math.max(lo[i], Math.min(hi[i], o));
+      }
+      arr = out;
+    }
     this.racingLine = arr;
+  }
+
+  /** 行车线自身的曲率，用于生成与走线匹配的弯速上限 */
+  _lineCurvature() {
+    const n = this.count;
+    const line = this.racingLine;
+    const idx = (i) => (this.closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+    const px = new Float32Array(n);
+    const pz = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = this.samples[i];
+      px[i] = p.x + p.nx * line[i];
+      pz[i] = p.z + p.nz * line[i];
+    }
+    const head = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = idx(i - 1);
+      const b = idx(i + 1);
+      head[i] = Math.atan2(pz[b] - pz[a], px[b] - px[a]);
+    }
+    const raw = new Float32Array(n);
+    for (let i = 0; i < n; i++) raw[i] = wrapAngle(head[idx(i + 1)] - head[idx(i - 1)]) / (2 * this.step);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      for (let j = -3; j <= 3; j++) sum += raw[idx(i + j)];
+      out[i] = sum / 7;
+    }
+    return out;
+  }
+
+  _buildSpeedProfile() {
+    const n = this.count;
+    const VMAX = 100;      // 参考上限（具体车辆由 AI 按自身极速/抓地修正）
+    const GRIP = 18;       // 参考抓地力
+    const DECEL = 26;
+    const lineK = this._lineCurvature();
+    this.lineCurvature = lineK;
+    const prof = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = Math.abs(lineK[i]);
+      let v = VMAX;
+      if (k > 1e-5) {
+        // 行车线曲率就是实际过弯半径；下限 10m 过滤采样噪声
+        const radius = Math.max(10, 1 / k);
+        v = Math.min(VMAX, Math.sqrt(GRIP * radius));
+      }
+      prof[i] = v;
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = n - 1; i >= 0; i--) {
+        const next = prof[this.closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+        const allowed = Math.sqrt(next * next + 2 * DECEL * this.step);
+        if (allowed < prof[i]) prof[i] = allowed;
+      }
+    }
+    this.speedProfile = prof;
   }
 
   // ---------- 渲染 ----------
@@ -62721,58 +62990,249 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 /**
  * AI 车手：沿预计算速度曲线行驶，瞄准前方行车线，
  * 使用与玩家完全相同的物理，因此同样受抓地力与围墙约束。
+ *
+ * level 为 1~7 难度档，8 为「7+ 极限」：
+ * - 5~7 档给少量抓地优待，进弯更贴速度曲线；
+ * - 8 档车辆性能由 main.js 直接拉满，这里只保证不松油、始终用最高计算强度；
+ * - 1~3 档带「让棋」——领先玩家太多时偶尔松油门、走线外偏，避免新手被碾压。
  */
 class AIController {
-  constructor(track, paceBase = 0.9) {
+  constructor(track, paceBase = 0.9, level = 4) {
     this.track = track;
     this.paceBase = paceBase;
+    this.level = Math.max(1, Math.min(8, Math.round(Number(level) || 4)));
     this.stuck = 0;
     this.reverseTimer = 0;
     this.phase = Math.random() * Math.PI * 2;
+    // 目标速度上限：7+ 极限档允许在追击时略微超过参考速度曲线（+6%），
+    // 再高会超出轮胎极限、频繁蹭墙，反而更慢。
+    this.paceCap = this.level >= 8 ? 1.06 : 1.0;
+    // 自适应层：不按「纯净赛道理想状态」死跑，而是把玩家当成变量，
+    // 根据相对位置和玩家节奏动态换线、换前瞻与转向方案。
+    this.mode = 'cruise';        // cruise | attack | chase | defend
+    this.lineBias = 0;           // 当前走线横向偏置（m），叠加在最优行车线上
+    this.lineTarget = 0;         // 目标偏置，规划好之后保持一段时间
+    this.lineCheck = 0;          // 下一次扫描「未来一段」的倒计时
+    this.lineHoldUntil = 0;      // 当前走线至少保持到该时刻
+    this.lineKind = 'cruise';    // 当前走线用途：attack | defend | cruise
+    this.wasAttacking = false;   // 上一轮是否处于进攻，用于进攻/退出时立即重规划
+    this.playerRatio = 1;        // 玩家实际速度 / 该处理想速度，用于识别玩家快慢
     this.lastInput = { throttle: 0, brake: 0, steer: 0 };
+    this.resetLetOff();
   }
 
   reset() {
     this.stuck = 0;
     this.reverseTimer = 0;
     this.phase = Math.random() * Math.PI * 2;
+    this.mode = 'cruise';
+    this.lineBias = 0;
+    this.lineTarget = 0;
+    this.lineCheck = 0;
+    this.lineHoldUntil = 0;
+    this.lineKind = 'cruise';
+    this.wasAttacking = false;
+    this.playerRatio = 1;
+    this.resetLetOff();
+  }
+
+  /** 让棋参数：触发概率 / 持续时间 / 走线外偏距离；4 档及以上全部为 0（关闭） */
+  resetLetOff() {
+    const i = this.level - 1;
+    this.letOffProb = [0.35, 0.2, 0.08][i] || 0;
+    this.letOffDur = [0.4, 0.3, 0.2][i] || 0;
+    this.letOffBias = [0.3, 0.2, 0][i] || 0;
+    this.letOff = 0;
+    this.letOffCd = 0;
+  }
+
+  /**
+   * 规划「未来一段」的走线，而不是盯着玩家当前横向位置每帧抖。
+   * 扫描前方 20~140m，找曲率最大的弯，把超越/防守提前布置到那个弯上：
+   * - 进攻：并到玩家相对的一侧，给下一个弯留出并线空间；
+   * - 防守：提前贴弯心；
+   * - 巡航：回到最优行车线，不做无意义摆动。
+   * 选定后保持一段时间；7 档追击期间玩家不明显换边就不被中途打断。
+   */
+  _planLine(s, v, player, attacking, defending, elapsed) {
+    const t = this.track;
+    const maxBias = Math.max(1.5, Math.min(7, (t.halfWidth || 12) - 3.5));
+
+    // 目标弯：前方 20~140m 内曲率最大处；半径大于 90m 视为近似直道
+    let corner = null;
+    for (let d = s + 20; d <= s + 140; d += 10) {
+      const p = t.at(d);
+      const k = Math.abs(p.k);
+      if (!corner || k > corner.k) corner = { s: d, k, sign: Math.sign(p.k) };
+    }
+    const hasCorner = !!corner && corner.k > 1 / 90;
+
+    if (attacking && player) {
+      const pp = t.at(player.s);
+      const pOff = (player.x - pp.x) * pp.nx + (player.z - pp.z) * pp.nz;
+      // 玩家没有明显偏向某一侧时，7 档保持当前进攻线，直到完成超越再换
+      if (this.level >= 7 && this.lineKind === 'attack' && Math.abs(pOff) <= 1.0) {
+        this.lineHoldUntil = elapsed + 5;
+        return;
+      }
+      // 玩家挡住哪边就走另一边；玩家居中时优先占下一个弯的内侧
+      const side = Math.abs(pOff) > 1.0
+        ? -Math.sign(pOff)
+        : (hasCorner ? corner.sign : (Math.random() < 0.5 ? -1 : 1));
+      // 7 档满强度，低档递减；这样高难度超车更主动
+      const amp = this.level >= 7 ? 1.0 : 0.55 + this.level * 0.06;
+      this.lineKind = 'attack';
+      this.lineTarget = side * maxBias * amp;
+      this.lineHoldUntil = elapsed + (this.level >= 7 ? 6.5 : 4.5);
+    } else if (defending) {
+      this.lineKind = 'defend';
+      this.lineTarget = (hasCorner ? corner.sign : 0) * maxBias * 0.7;
+      this.lineHoldUntil = elapsed + 4;
+    } else {
+      // 巡航不再随机换线：贴着最优线跑，避免反复干扰自己的节奏
+      this.lineKind = 'cruise';
+      this.lineTarget = 0;
+      this.lineHoldUntil = elapsed + 5;
+    }
   }
 
   update(dt, car, player, elapsed) {
     if (this.reverseTimer > 0) {
       this.reverseTimer -= dt;
-      this.lastInput = { throttle: 0, brake: 1, steer: 0 };
+      this.lastInput = { throttle: 0, brake: 1, steer: 0, nitro: false };
       return this.lastInput;
     }
 
     const s = car.s;
     const v = car.speed;
+    const gap = player ? car.traveled - player.traveled : 0;
+
+    // 让棋状态机（仅 1~3 档）：领先超过 12m 后按概率松油一小段时间，
+    // 两次触发之间随机隔 2~4s；条件不满足时 0.5s 后重试，避免每帧刷随机数。
+    if (this.letOffProb > 0 && player) {
+      if (this.letOff > 0) {
+        this.letOff -= dt;
+      } else {
+        this.letOffCd -= dt;
+        if (this.letOffCd <= 0) {
+          if (gap > 12 && Math.random() < this.letOffProb) {
+            this.letOff = this.letOffDur;
+            this.letOffCd = 2 + Math.random() * 2;
+          } else {
+            this.letOffCd = 0.5;
+          }
+        }
+      }
+    }
+
+    // ---------- 玩家变量：节奏 + 相对位置 ----------
+    // 用玩家在对应路段的实际速度与速度曲线对比，识别玩家是快是慢；
+    // 一阶平滑，避免单帧抖动导致 AI 油门抽搐。
+    if (player) {
+      const pv = player.speed || 0;
+      const ideal = Math.max(6, this.track.speedAt(player.s + 2 + pv * 0.12));
+      const ratio = Math.max(0.6, Math.min(1.5, pv / ideal));
+      this.playerRatio += (ratio - this.playerRatio) * Math.min(1, dt * 0.9);
+    }
+
+    // 相对玩家切换行为：追上来了就进攻，落后就追，领先被贴住就防守。
+    // 用滞回区间避免在临界距离反复切模式；发车前 3 秒两台车里程相同，不参与判定。
+    const racing = elapsed > 3 && !!player;
+    const wasAttack = this.mode === 'attack' || this.mode === 'chase';
+    const attackMode = racing && (wasAttack ? gap < 3 : gap < -6 && gap > -160);
+    const chaseMode = racing && gap <= -160;
+    const wasDefend = this.mode === 'defend';
+    const defendMode = racing && (wasDefend ? gap > -3 && gap < 34 : gap >= 0 && gap < 26);
+    const mode = attackMode ? 'attack' : chaseMode ? 'chase' : defendMode ? 'defend' : 'cruise';
+    this.mode = mode;
+
+    // 走线按「未来一段」规划：每 0.8s 扫描一次，规划好就保持，
+    // 不在玩家车尾来回摆；进攻转为退出时立即重规划。
+    this.lineCheck -= dt;
+    if (this.lineCheck <= 0) {
+      this.lineCheck = 0.8;
+      const major = attackMode !== this.wasAttacking;
+      this.wasAttacking = attackMode;
+      if (major || elapsed >= this.lineHoldUntil) {
+        this._planLine(s, v, player, attackMode || chaseMode, defendMode, elapsed);
+      }
+    }
+    this.lineBias += (this.lineTarget - this.lineBias) * Math.min(1, dt * 1.6);
 
     // 目标速度：速度曲线 × 车辆抓地系数 × 节奏系数
-    const gripScale = Math.sqrt((car.spec.grip || 18) / 18);
+    // 注意：gripScale 已经代表这辆车自己的物理抓地上限，不能再额外放大，
+    // 否则目标速度会超过轮胎极限，AI 进弯必推头、蹭墙、掉到 60km/h。
+    let gripScale = Math.sqrt((car.spec.grip || 18) / 18);
     let pace = this.paceBase + Math.sin(this.phase + elapsed * 0.55) * 0.015;
     if (player) {
-      const gap = car.traveled - player.traveled;
-      if (gap < -70) pace += 0.04;
-      else if (gap > 70) pace -= 0.035;
+      const behind = Math.max(0, -gap);
+      const ahead = Math.max(0, gap);
+      // 落后越多追得越凶；领先过多时低难度明显收油，7+ 极限档完全不松油
+      pace += Math.min(0.075, behind / 700);
+      if (this.level <= 4) pace -= Math.min(0.045, ahead / 1200);
+      else if (this.level <= 7) pace -= Math.min(0.015, ahead / 3000);
+      // 玩家明显快于理想速度曲线时，AI 同步加码，避免停在「理想状态」
+      if (this.playerRatio > 1.03) pace += Math.min(0.03, (this.playerRatio - 1.03) * 0.5);
+      if (mode === 'attack') pace += 0.012;
     }
+    // 最高只允许贴近轮胎物理极限，超出去只会打滑而不是更快
+    pace = Math.min(this.paceCap, pace);
     const top = car.spec.maxSpeed || 58;
     const targetV = Math.min(top, this.track.speedAt(s + 2 + v * 0.12) * gripScale * pace);
 
-    // 瞄准前方行车线
-    const look = 6 + v * 0.3;
-    const aim = this.track.pointAt(s + look, this.track.racingOffsetAt(s + look));
+    // 计算方案随行为切换：追击/进攻时用更高一档的前瞻与转向增益，
+    // 防守与巡航保持稳定。瞄准点叠加动态走线偏置；弯内偏向沙带时自动收敛，
+    // 避免为了「换路线」把车开进沙地。
+    const baseTier = this.track.computeTier || 1;
+    let tier = Math.min(4, baseTier + (mode === 'attack' || mode === 'chase' ? 1 : 0));
+    // 7 档始终按最高计算强度；5~6 档至少 3 档，避免被低难度赛道拖慢判断
+    if (this.level >= 7) tier = 4;
+    else if (this.level >= 5) tier = Math.max(tier, 3);
+    const aimS = s + (6 + v * 0.3) * (0.94 + tier * 0.03) * (mode === 'attack' ? 1.04 : 1);
+    // 换线偏移必须落在「避开弯内沙带与外侧路缘」的可用范围内。
+    // 否则急弯里往内并线会直接压进沙地，AI 会掉到 60km/h 左右，越换线越慢。
+    const range = this.track.lineRangeAt(aimS);
+    let aimOffset = this.track.racingOffsetAt(aimS) + this.lineBias;
+    aimOffset = Math.max(range.lo, Math.min(range.hi, aimOffset));
+    if (this.letOff > 0) {
+      aimOffset -= Math.sign(aimOffset) * this.letOffBias;
+      aimOffset = Math.max(range.lo, Math.min(range.hi, aimOffset));
+    }
+    const aim = this.track.pointAt(aimS, aimOffset);
     const desired = Math.atan2(aim.z - car.z, aim.x - car.x);
     const diff = wrapAngle(desired - car.heading);
-    const steer = clamp(diff * 2.4, -1, 1);
+    const steer = clamp(diff * (2.4 + (tier - 1) * 0.12 + (mode === 'attack' ? 0.12 : 0)), -1, 1);
 
     let throttle = 0;
     let brake = 0;
+    const curvAhead = Math.abs(this.track.at(s + 2 + v * 0.12).k);
+    const inCorner = curvAhead > 1 / 80; // 半径小于 80m 视为弯道
     if (v < targetV - 0.5) throttle = 1;
     else if (v > targetV + 1.5) brake = 1;
+    // 弯中满油会占满摩擦圆，把侧向抓地打掉 20% 以上，反而更慢；
+    // 弯里只在明显低于目标速度时才补油，其余时间松油维持。
+    if (inCorner && v > targetV - 3.5) throttle = 0;
     if (Math.abs(diff) > 0.6 && v > 15) {
       throttle = 0;
       brake = 1;
+    }
+    // 让棋：只松油门，保留必要的刹车，避免在弯里冲出去
+    if (this.letOff > 0) throttle = 0;
+
+    // ---- 氮气 / 电量：只在直道、且前方一段无弯时释放 ----
+    // 1~2 档不用；3 档攒到 60 以上才用；4 档 30；5 档以上 25。
+    // 抓地跑法下氮气字段就是电量，攒到 30 以上再放。
+    let nitro = false;
+    if (!brake && this.letOff <= 0 && v > 18 && this.level >= 3) {
+      const clearLen = 25 + v * 2.2; // 按车速看更远，避免喷进弯里
+      let clear = true;
+      for (let d = 10; d <= clearLen; d += 15) {
+        // 半径大于 85m 的缓弯可以全油门通过，算作可以喷的直道
+        if (Math.abs(this.track.at(s + d).k) > 1 / 85) { clear = false; break; }
+      }
+      const need = this.level >= 5 ? 25 : this.level === 4 ? 30 : 60;
+      const ready = car.nitro >= (car.driveMode === 'grip' ? Math.max(need, 30) : need);
+      nitro = clear && ready && Math.abs(diff) < 0.22;
     }
 
     // 卡住自救
@@ -62783,7 +63243,7 @@ class AIController {
       this.stuck = 0;
     }
 
-    this.lastInput = { throttle, brake, steer };
+    this.lastInput = { throttle, brake, steer, nitro };
     return this.lastInput;
   }
 }
@@ -64194,7 +64654,8 @@ var { buildCarModel } = __req('car');
 
 // ---------------- 虚拟车（最佳圈幽灵） ----------------
 // 只记录"单圈"轨迹：t（圈内秒数）, x, z, y, heading, pitch。
-// 存储按赛道 key 分条保存，内置赛道用 id，生成/自绘赛道不参与（id 不稳定）。
+// 存储按赛道 key 分条保存：内置、AI 生成、自绘赛道都用 def.id。
+// 自绘赛道在完成后会存入「我的地图」，id 随之固定；生成赛道 id 含随机种子，同样稳定。
 
 const STORE_KEY = 'race_ghostRecords';
 const VERSION = 1;
@@ -64231,10 +64692,9 @@ function writeStore() {
   }
 }
 
-/** 内置赛道返回稳定 key；生成/自绘赛道返回 null（本期不支持）。漂移/抓地分开存 */
+/** 所有赛道都按 def.id 返回稳定 key；漂移/抓地分开存 */
 function ghostKeyForDef(def, mode) {
   if (!def || !def.id) return null;
-  if (/^(gen-|custom-)/.test(def.id)) return null;
   return 'builtin:' + def.id + (mode === 'grip' ? '|grip' : '|drift');
 }
 
@@ -64258,7 +64718,6 @@ function saveGhostRecord(key, record) {
 /** 整场比赛（多圈连跑）的 key：圈数与玩法都不同则不能互相回放 */
 function raceKeyForDef(def, laps, mode) {
   if (!def || !def.id) return null;
-  if (/^(gen-|custom-)/.test(def.id)) return null;
   return 'race:' + def.id + ':laps' + (laps || def.laps || 1) + (mode === 'grip' ? '|grip' : '|drift');
 }
 
@@ -64542,9 +65001,12 @@ const pauseEl = document.getElementById('pause');
 const selectEl = document.getElementById('select');
 const garageEl = document.getElementById('garage');
 const generatedEl = document.getElementById('generated');
+const myMapsEl = document.getElementById('mymaps');
 const editorEl = document.getElementById('editor');
 const trackListEl = document.getElementById('track-list');
 const genListEl = document.getElementById('gen-list');
+const myMapListEl = document.getElementById('mymap-list');
+const myMapCountEl = document.getElementById('mymap-count');
 const carListEl = document.getElementById('car-list');
 const carNameEl = document.getElementById('car-name');
 const carBrandEl = document.getElementById('car-brand');
@@ -64658,12 +65120,21 @@ const save = {
   ownedCars: store.get('ownedCars', []),
   ownedItems: store.get('ownedItems', []),
   campaign: store.get('campaign', { stars: {}, best: {}, unlocked: 1 }),
-  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, driveModes: {} }),
+  settings: store.get('settings', { volume: 0.7, genCount: 30, keybinds: null, difficulty: 2, aiLevel: 4, aiBoost: 0, driveModes: {} }),
+  // 「我的地图」：内置只存 id，自绘/AI 生成存完整 def；long 为手动长途标签
+  myTracks: store.get('myTracks', []),
 };
 function normalizeSettings() {
   // 老存档没有 difficulty 字段，补默认值，避免读取出 undefined
   const d = Number(save.settings.difficulty);
-  save.settings.difficulty = (Number.isFinite(d) && d >= 1 && d <= 4) ? Math.round(d) : 2;
+  save.settings.difficulty = (Number.isFinite(d) && d >= 1 && d <= 7) ? Math.round(d) : 2;
+  // AI 对手实力与赛道难度独立，同样补默认值；8 为「7+ 极限」档
+  const ai = Number(save.settings.aiLevel);
+  save.settings.aiLevel = (Number.isFinite(ai) && ai >= 1 && ai <= 8) ? Math.round(ai) : 4;
+  // 7+ 极限档的玩家自定义额外加成（百分比）
+  const boost = Number(save.settings.aiBoost);
+  save.settings.aiBoost = (Number.isFinite(boost) && boost >= 0 && boost <= 100) ? Math.round(boost) : 0;
+  if (!Array.isArray(save.myTracks)) save.myTracks = [];
   // 跑法按车辆 id 保存；忽略旧存档中的非法值与已不存在的车辆。
   const storedModes = save.settings.driveModes;
   save.settings.driveModes = {};
@@ -64705,6 +65176,7 @@ function persist() {
   store.set('ownedItems', save.ownedItems);
   store.set('campaign', save.campaign);
   store.set('settings', save.settings);
+  store.set('myTracks', save.myTracks);
 }
 
 // ---------------- 触控判定 ----------------
@@ -65203,7 +65675,8 @@ function buildTrack(def) {
     // 对手按"与玩家同档"的性能带挑选。原来是无条件全表随机：38 台车极速
     // 235~420km/h，同一难度下有时遇到慢 150km/h 的车、有时遇到快 150km/h 的车，
     // 比赛强度完全不可控。难度越高，容许的性能差距越窄。
-    const band = [0.16, 0.11, 0.07, 0.04][state.difficulty - 1] ?? 0.1;
+    // 难度越高，容许的性能差距越窄（共 7 档，5~7 档继续收窄）
+    const band = [0.16, 0.13, 0.11, 0.09, 0.07, 0.05, 0.04][state.difficulty - 1] ?? 0.1;
     const pTop = playerSpec.topKmh || 300;
     const pool = [];
     CARS.forEach((c, i) => {
@@ -65215,15 +65688,58 @@ function buildTrack(def) {
       : (state.carIndex + 1) % CARS.length;
   }
 
+  // AI 对手实力：独立于赛道难度，1~7 档配速单调递增；
+  // 8 = 「7+ 极限」：把 AI 车辆性能整体拉到接近赛道极限，另加玩家自填的额外加成。
+  // 闯关模式配速固定 0.9（三星线由 AI 试跑得出），不受此选项影响。
+  const aiLevel = state.mode === 'campaign'
+    ? 4
+    : Math.max(1, Math.min(8, Math.round(Number(state.aiLevel) || 4)));
+  const aiBoost = state.mode === 'campaign'
+    ? 0
+    : Math.max(0, Math.min(100, Math.round(Number(state.aiBoost) || 0)));
+  const boostMul = 1 + aiBoost / 100;
+  // 天空（4 档）以上只增强 AI：赛道难度每高一档，对手车辆性能再提一档。
+  // 赛道几何保持不变，AI 对手实力下拉仍然独立生效。
+  const trackBoost = state.mode === 'campaign'
+    ? 0
+    : Math.max(0, Math.min(3, Math.round(Number(state.difficulty) || 2) - 4));
+
   const rivalBase = CARS[rivalIndex];
   player = new Car(track, playerSpec, true, driveModeFor(CARS[state.carIndex]));
-  rival = new Car(track, state.twoPlayer ? applyMods(rivalBase) : rivalBase, false,
-    state.twoPlayer ? driveModeFor(rivalBase) : 'drift');
+  // 7+ 极限只提升 AI 对手车辆，不修改物理常量，也不影响玩家车。
+  // 抓地 / 加速各 +50% 是实测甜点：再高会频繁蹭墙，反而更慢。
+  let rivalSpec = state.twoPlayer ? applyMods(rivalBase) : rivalBase;
+  if (!state.twoPlayer) {
+    let gripMul = 1, accelMul = 1, speedMul = 1;
+    if (trackBoost > 0) {
+      // 恒月/耀阳/星辰：每档 +6% 抓地与加速、+2% 极速
+      gripMul *= 1 + 0.06 * trackBoost;
+      accelMul *= 1 + 0.06 * trackBoost;
+      speedMul *= 1 + 0.02 * trackBoost;
+    }
+    if (aiLevel >= 8) {
+      gripMul *= 1.5 * boostMul;
+      accelMul *= 1.5 * boostMul;
+      speedMul *= 1.08 * boostMul;
+    }
+    if (gripMul !== 1 || accelMul !== 1 || speedMul !== 1) {
+      rivalSpec = {
+        ...rivalSpec,
+        grip: rivalSpec.grip * gripMul,
+        accel: rivalSpec.accel * accelMul,
+        maxSpeed: rivalSpec.maxSpeed * speedMul,
+      };
+    }
+  }
+  // AI 统一用抓地跑法：它本来就不会按手刹起漂，切到抓地后还能靠刹车充电、
+  // 在直道释放电量，不再让氮气条永远空着。
+  rival = new Car(track, rivalSpec, false,
+    state.twoPlayer ? driveModeFor(rivalBase) : 'grip');
   scene.add(player.mesh, rival.mesh);
-  // 难度配速：原表 {1:0.97 … 4:0.77} 是反的 —— "新手"匹配最快的 AI，
-  // "大师"反而最慢。改为随难度单调递增（1.0 为速度曲线上限，再高会顶不住弯道抓地力）。
-  const diffPace = { 1: 0.80, 2: 0.88, 3: 0.94, 4: 1.0 }[state.difficulty] || 0.88;
-  ai = new AIController(track, state.mode === 'campaign' ? 0.9 : diffPace);
+  const aiPace = aiLevel >= 8
+    ? 1.0
+    : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
+  ai = new AIController(track, state.mode === 'campaign' ? 0.9 : aiPace, aiLevel);
   player.reset(track.startS - 14, -4.2);
   rival.reset(track.startS - 14, 4.2);
 
@@ -65446,7 +65962,8 @@ const state = {
   twoPlayer: false,
   view: '3d', // 3d | 2d
   mode: 'free',
-  difficulty: 2, // free | campaign | duel
+  difficulty: 2, // 1~7 档赛道难度（自由赛选择）
+  aiLevel: 4, // 1~7 档 AI 对手实力，独立于赛道难度
   campaignLevel: 0,
   campaignTargets: null,
   campaignStars: 0,
@@ -65478,7 +65995,7 @@ let camSnap = true;
 // ReferenceError，"重新生成赛道"按钮因此彻底失效。必须在任何读写之前声明。
 let genCache = null;
 
-const UI_PHASES = ['garage', 'select', 'generated', 'editor', 'settings', 'shop', 'campaign'];
+const UI_PHASES = ['garage', 'select', 'generated', 'mymaps', 'editor', 'settings', 'shop', 'campaign'];
 
 function togglePause() {
   if (state.phase === 'finished' || UI_PHASES.includes(state.phase)) return;
@@ -66173,8 +66690,10 @@ function buildTrackList() {
     trackListEl.dataset.entryBound = '1';
     const drawBtn = document.getElementById('entry-draw');
     const aiBtn = document.getElementById('entry-ai');
+    const myMapsBtn = document.getElementById('entry-mymaps');
     if (drawBtn) drawBtn.addEventListener('click', () => openEditor());
     if (aiBtn) aiBtn.addEventListener('click', () => openGenerated());
+    if (myMapsBtn) myMapsBtn.addEventListener('click', () => openMyMaps());
   }
 
   // 赛道卡序列：9 条赛道保持 3×3 网格，入口按钮已独立到列表上方
@@ -66187,6 +66706,7 @@ function buildTrackList() {
     card.className = 'track-card';
     card.type = 'button';
     const stars = '★'.repeat(def.difficulty) + '☆'.repeat(4 - def.difficulty);
+    const favOn = !!findMyTrack('builtin', def.id);
     card.innerHTML = `
       <div class="thumb">${sum.svg}</div>
       <div class="tinfo">
@@ -66201,9 +66721,14 @@ function buildTrackList() {
         </div>
         <div class="t-diff" data-diff="${def.difficulty}">${stars}</div>
       </div>
+      <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
       <div class="tkey">${i < 9 ? i + 1 : 0}</div>
     `;
     card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMyTrack(def, 'builtin', e.currentTarget);
+    });
     return card;
   });
 
@@ -66230,6 +66755,7 @@ function showTrackSelect() {
   selectEl.classList.remove('hidden');
   garageEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  myMapsEl.classList.add('hidden');
   editorOverlayClose();
   resultEl.classList.add('hidden');
   pauseEl.classList.add('hidden');
@@ -66250,12 +66776,18 @@ function renderGenerated(defs) {
     const card = document.createElement('button');
     card.className = 'gen-card';
     card.type = 'button';
+    const favOn = !!findMyTrack('generated', def.id);
     card.innerHTML = `
       <div class="thumb">${trackPreview(hardenDef(def, diff), 130, 84)}</div>
       <div class="gname">${def.name}</div>
       <div class="gsub">${def.subtitle}</div>
+      <span class="fav-btn${favOn ? ' on' : ''}" title="${favOn ? '取消收藏' : '收藏到我的地图'}">${favOn ? '★' : '☆'}</span>
     `;
     card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMyTrack(def, 'generated', e.currentTarget);
+    });
     genListEl.appendChild(card);
   });
 }
@@ -66294,6 +66826,162 @@ function openGenerated() {
   renderGenerated(genTracksList());
 }
 
+// ---------------- 我的地图（收藏 / 自绘） ----------------
+let myMapFilter = 'all';
+
+function myTrackKey(kind, id) { return kind + ':' + id; }
+
+/** 赛道来源：内置 / AI 生成 / 自绘 */
+function myTrackKind(def) {
+  if (!def || !def.id) return 'builtin';
+  if (/^custom-/.test(def.id)) return 'custom';
+  if (/^gen-/.test(def.id)) return 'generated';
+  return 'builtin';
+}
+
+function findMyTrack(kind, id) {
+  const key = myTrackKey(kind, id);
+  return save.myTracks.find((t) => t.key === key) || null;
+}
+
+/** 同名自绘赛道自动编号，避免「我的地图」里出现一排同名卡片 */
+function uniqueMyTrackName(base) {
+  const name = base || '自定义赛道';
+  let out = name;
+  let n = 1;
+  while (save.myTracks.some((t) => t.name === out)) out = `${name} ${++n}`;
+  return out;
+}
+
+/** 写入收藏：内置只存 id，自绘 / AI 生成存完整 def，重新生成后也不会丢 */
+function collectTrack(def, kind) {
+  if (!def || !def.id) return null;
+  const k = kind || myTrackKind(def);
+  const key = myTrackKey(k, def.id);
+  const exist = save.myTracks.find((t) => t.key === key);
+  if (exist) return exist;
+  if (k === 'custom') def.name = uniqueMyTrackName(def.name);
+  const entry = {
+    key,
+    kind: k,
+    id: def.id,
+    name: def.name || '未命名赛道',
+    def: k === 'builtin' ? null : JSON.parse(JSON.stringify(def)),
+    long: !!def.long,
+    addedAt: Date.now(),
+  };
+  save.myTracks.push(entry);
+  persist();
+  return entry;
+}
+
+function removeMyTrack(key) {
+  const i = save.myTracks.findIndex((t) => t.key === key);
+  if (i < 0) return;
+  save.myTracks.splice(i, 1);
+  persist();
+}
+
+/** 收藏项 → 可开赛的赛道定义；内置赛道按 id 从内置表里找回 */
+function resolveMyTrack(entry) {
+  if (!entry) return null;
+  if (entry.kind === 'builtin') {
+    const def = TRACK_DEFS.find((d) => d.id === entry.id);
+    return def ? { ...def, long: !!entry.long } : null;
+  }
+  return entry.def ? { ...entry.def, long: !!entry.long } : null;
+}
+
+/** 收藏星标：点击切换收藏状态，并即时更新按钮外观 */
+function toggleMyTrack(def, kind, btn) {
+  const k = kind || myTrackKind(def);
+  const exist = findMyTrack(k, def.id);
+  if (exist) removeMyTrack(exist.key);
+  else collectTrack(def, k);
+  const on = !!findMyTrack(k, def.id);
+  if (btn) {
+    btn.textContent = on ? '★' : '☆';
+    btn.classList.toggle('on', on);
+    btn.title = on ? '取消收藏' : '收藏到我的地图';
+  }
+  return on;
+}
+
+function setMyTrackLong(key, long) {
+  const t = save.myTracks.find((x) => x.key === key);
+  if (!t) return;
+  t.long = !!long;
+  persist();
+  renderMyTracks();
+}
+
+function renderMyTracks() {
+  if (!myMapListEl) return;
+  const diff = trackOption('opt-diff', 2);
+  const mode = driveModeFor(CARS[state.carIndex]);
+  const rows = save.myTracks
+    .map((entry) => ({ entry, def: resolveMyTrack(entry) }))
+    .filter((row) => !!row.def)
+    .filter(({ entry }) => (myMapFilter === 'all' ? true : myMapFilter === 'long' ? entry.long : !entry.long))
+    .sort((a, b) => (Number(b.entry.long) - Number(a.entry.long)) || (b.entry.addedAt - a.entry.addedAt));
+
+  if (myMapCountEl) myMapCountEl.textContent = `共 ${save.myTracks.length} 条`;
+  myMapListEl.innerHTML = '';
+  if (!rows.length) {
+    myMapListEl.innerHTML = '<div class="mymap-empty">还没有收藏的赛道<br>在赛道卡片左上角点 ☆ 收藏，或直接画一条赛道</div>';
+    return;
+  }
+
+  for (const { entry, def } of rows) {
+    const sum = trackSummary(hardenDef(def, diff));
+    const bestRec = getGhostRecord(ghostKeyForDef(def, mode));
+    const raceRec = getRaceRecord(raceKeyForDef(def, Math.max(1, def.laps || 2), mode));
+    const src = entry.kind === 'custom' ? '自绘' : entry.kind === 'generated' ? 'AI 生成' : '内置';
+    const meta = [
+      `${(sum.length / 1000).toFixed(2)} km`,
+      bestRec ? `最佳圈 ${fmt(bestRec.lapTime)}` : '',
+      raceRec ? `最佳场 ${fmt(raceRec.raceTime)}` : '',
+    ].filter(Boolean).join(' · ');
+    const card = document.createElement('div');
+    card.className = 'gen-card my-card';
+    card.innerHTML = `
+      <div class="my-thumb-wrap">
+        <div class="thumb">${sum.svg}</div>
+        <span class="my-badge${entry.long ? '' : ' short'}">${entry.long ? '长途' : '短途'}</span>
+      </div>
+      <div class="gname">${def.name}</div>
+      <div class="gsub">${src} · ${meta}</div>
+      <div class="my-tag-row">
+        <button class="my-tag" type="button">${entry.long ? '改为短途' : '设为长途'}</button>
+        <button class="my-del" type="button">删除</button>
+      </div>
+    `;
+    card.addEventListener('click', () => chooseTrack(def));
+    card.querySelector('.my-tag').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMyTrackLong(entry.key, !entry.long);
+    });
+    card.querySelector('.my-del').addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeMyTrack(entry.key);
+      renderMyTracks();
+    });
+    myMapListEl.appendChild(card);
+  }
+}
+
+function openMyMaps() {
+  state.phase = 'mymaps';
+  selectEl.classList.add('hidden');
+  garageEl.classList.add('hidden');
+  generatedEl.classList.add('hidden');
+  editorOverlayClose();
+  resultEl.classList.add('hidden');
+  pauseEl.classList.add('hidden');
+  myMapsEl.classList.remove('hidden');
+  renderMyTracks();
+}
+
 // ---------------- 自绘赛道 ----------------
 const editor = new TrackEditor({
   overlay: editorEl,
@@ -66327,6 +67015,14 @@ function openEditor() {
   selectEl.classList.add('hidden');
   garageEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  // 绘制界面也提供 AI 对手实力：默认沿用选赛道页当前档位
+  const edAi = document.getElementById('ed-ai');
+  const optAi = document.getElementById('opt-ai');
+  if (edAi) edAi.value = String((optAi && optAi.value) || save.settings.aiLevel || 4);
+  const edBoost = document.getElementById('ed-ai-boost');
+  const optBoost = document.getElementById('opt-ai-boost');
+  if (edBoost) edBoost.value = String((optBoost && optBoost.value) || save.settings.aiBoost || 0);
+  syncAiBoostRows();
   syncEditorOpts();
   editor.open();
 }
@@ -66338,9 +67034,17 @@ function finishEditor() {
   const optGates = document.getElementById('opt-gates');
   if (optLaps) optLaps.value = String(editor.opts.laps);
   if (optGates) optGates.value = String(editor.opts.gates);
+  const edAi = document.getElementById('ed-ai');
+  const optAi = document.getElementById('opt-ai');
+  if (edAi && optAi) optAi.value = edAi.value;
+  const edBoost = document.getElementById('ed-ai-boost');
+  const optBoost = document.getElementById('opt-ai-boost');
+  if (edBoost && optBoost) optBoost.value = edBoost.value;
   const def = editor.finish();
   if (!def) return;
   editor.close();
+  // 自绘赛道完成后自动进入「我的地图」，刷新/换图都不会丢
+  collectTrack(def, 'custom');
   chooseTrack(def);
 }
 
@@ -66576,6 +67280,7 @@ function chooseTrack(def) {
   garageEl.classList.add('hidden');
   selectEl.classList.add('hidden');
   generatedEl.classList.add('hidden');
+  myMapsEl.classList.add('hidden');
   editor.close();
 
   state.mode = 'free';
@@ -66605,7 +67310,18 @@ function chooseTrack(def) {
     ? null
     : Math.max(0, Math.min(5, Number(gateEl.value) || 0));
   const inheritGates = gateChoice === null && Array.isArray(def.gateFractions) && def.gateFractions.length > 0;
-  state.difficulty = Math.max(1, Math.min(4, trackOption('opt-diff', 2) || 2));
+  state.difficulty = Math.max(1, Math.min(7, trackOption('opt-diff', 2) || 2));
+  // AI 对手实力与赛道难度相互独立，自绘 / AI 生成 / 内置赛道都读同一档
+  state.aiLevel = Math.max(1, Math.min(8, trackOption('opt-ai', save.settings.aiLevel || 4) || 4));
+  // 7+ 极限档的额外加成：玩家在输入框里自己填百分比
+  const boostEl = document.getElementById('opt-ai-boost');
+  state.aiBoost = Math.max(0, Math.min(100,
+    Math.round(Number(boostEl ? boostEl.value : save.settings.aiBoost) || 0)));
+  if (save.settings.aiLevel !== state.aiLevel || save.settings.aiBoost !== state.aiBoost) {
+    save.settings.aiLevel = state.aiLevel;
+    save.settings.aiBoost = state.aiBoost;
+    persist();
+  }
   def = {
     ...def,
     difficulty: state.difficulty,
@@ -66841,7 +67557,7 @@ function checkProgress() {
 }
 
 /**
- * 保存最佳圈幽灵。仅自由练习、闭环内置赛道、单人、检查点齐全时生效；
+ * 保存最佳圈幽灵。仅自由练习、闭环赛道（内置 / AI 生成 / 自绘）、单人、检查点齐全时生效；
  * 多圈赛首圈起步多跑 14m，不作为纪录（1 圈赛除外）。
  */
 function trySaveGhost(lapTime, captured) {
@@ -66873,7 +67589,7 @@ function trySaveGhost(lapTime, captured) {
   toast('新纪录！幽灵车已更新', 1800);
 }
 
-/** 保存整场最佳纪录（自由练习、单人、闭环内置赛道） */
+/** 保存整场最佳纪录（自由练习、单人、闭环赛道：内置 / AI 生成 / 自绘） */
 function trySaveRaceGhost(raced) {
   if (!raced || !raceKey || !track || !track.closed) return;
   if (state.mode !== 'free' || state.twoPlayer) return;
@@ -67271,14 +67987,48 @@ function on(id, evt, fn) {
 
 on('opt-diff', 'change', () => {
   // 难度写进存档：否则刷新页面又回到「普通」，玩家会以为选择没生效
-  save.settings.difficulty = Math.max(1, Math.min(4, Number(document.getElementById('opt-diff').value) || 2));
+  save.settings.difficulty = Math.max(1, Math.min(7, Number(document.getElementById('opt-diff').value) || 2));
   persist();
   if (state.phase === 'select') buildTrackList();
   else if (state.phase === 'generated') {
     // 之前这里有 genCache 未定义/未初始化的分支，改难度会直接崩；统一在此重建
     genCache = genTracksList();
     renderGenerated(genCache);
+  } else if (state.phase === 'mymaps') {
+    renderMyTracks();
   }
+});
+/** 只有 7+ 极限档才显示「额外加成」输入框 */
+function syncAiBoostRows() {
+  const optAi = document.getElementById('opt-ai');
+  const row = document.getElementById('opt-ai-boost-row');
+  if (optAi && row) row.classList.toggle('hidden', optAi.value !== '8');
+  const edAi = document.getElementById('ed-ai');
+  const edRow = document.getElementById('ed-ai-boost-row');
+  if (edAi && edRow) edRow.classList.toggle('hidden', edAi.value !== '8');
+}
+
+on('opt-ai', 'change', () => {
+  // AI 对手实力独立存档，自绘 / AI 生成 / 内置赛道通用；8 为 7+ 极限档
+  save.settings.aiLevel = Math.max(1, Math.min(8, Number(document.getElementById('opt-ai').value) || 4));
+  syncAiBoostRows();
+  persist();
+});
+on('opt-ai-boost', 'change', () => {
+  // 玩家自填的额外加成：按百分比提升 AI 车辆性能
+  const el = document.getElementById('opt-ai-boost');
+  const v = Math.max(0, Math.min(100, Math.round(Number(el.value) || 0)));
+  el.value = String(v);
+  save.settings.aiBoost = v;
+  persist();
+});
+on('mymap-back', 'click', showTrackSelect);
+document.querySelectorAll('.mymap-filter').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    myMapFilter = btn.dataset.filter || 'all';
+    document.querySelectorAll('.mymap-filter').forEach((b) => b.classList.toggle('active', b === btn));
+    renderMyTracks();
+  });
 });
 on('opt-laps', 'change', () => {
   if (state.phase === 'select') buildTrackList();
@@ -67289,6 +68039,24 @@ document.getElementById('editor-cancel').addEventListener('click', showTrackSele
 document.getElementById('editor-done').addEventListener('click', finishEditor);
 ['ed-closed', 'ed-laps', 'ed-gates'].forEach((id) => {
   on(id, 'change', syncEditorOpts);
+});
+on('ed-ai', 'change', () => {
+  // 绘制界面选的 AI 实力同步回选赛道页与存档，开赛时 chooseTrack 读同一份
+  const v = Math.max(1, Math.min(8, Number(document.getElementById('ed-ai').value) || 4));
+  save.settings.aiLevel = v;
+  const optAi = document.getElementById('opt-ai');
+  if (optAi) optAi.value = String(v);
+  syncAiBoostRows();
+  persist();
+});
+on('ed-ai-boost', 'change', () => {
+  const ed = document.getElementById('ed-ai-boost');
+  const v = Math.max(0, Math.min(100, Math.round(Number(ed.value) || 0)));
+  ed.value = String(v);
+  save.settings.aiBoost = v;
+  const opt = document.getElementById('opt-ai-boost');
+  if (opt) opt.value = String(v);
+  persist();
 });
 resBtn.addEventListener('click', restart);
 resChange.addEventListener('click', () => {
@@ -67347,22 +68115,35 @@ let hudEditOn = false;
 let hudDrag = null;
 
 function hudLayoutData() {
-  return store.get('hudLayout', {}) || {};
+  const raw = store.get('hudLayout', {}) || {};
+  // 新格式以选择器为键：组件顺序调整后布局不会错位。
+  // 老格式按数组下标保存，这里读到后顺手迁移一次。
+  const out = {};
+  let hasLegacy = false;
+  HUD_EDIT_TARGETS.forEach((sel, i) => {
+    if (Array.isArray(raw[sel])) {
+      out[sel] = raw[sel];
+    } else if (Array.isArray(raw[i])) {
+      out[sel] = raw[i];
+      hasLegacy = true;
+    }
+  });
+  if (hasLegacy) store.set('hudLayout', out);
+  return out;
 }
 
 function applyHudLayout() {
-  const lay = hudLayoutData();
-  HUD_EDIT_TARGETS.forEach((sel, i) => {
+  HUD_EDIT_TARGETS.forEach((sel) => {
     const el = document.querySelector(sel);
     if (!el) return;
-    const e = hudEntry(i);
+    const e = hudEntry(sel);
     el.style.transform = hudTransform(e[0], e[1], e[2]);
   });
 }
 
 /** 单条布局：[水平 vw, 垂直 vh, 缩放]；老数据只有前两项时缩放默认 1 */
-function hudEntry(i) {
-  const p = hudLayoutData()[i];
+function hudEntry(sel) {
+  const p = hudLayoutData()[sel];
   if (!Array.isArray(p)) return [0, 0, 1];
   return [p[0] || 0, p[1] || 0, Number.isFinite(p[2]) ? p[2] : 1];
 }
@@ -67372,11 +68153,25 @@ function hudTransform(x, y, s) {
 }
 
 let hudSelected = -1;
+// 进入编辑时的布局快照，供“撤销”恢复到本次编辑前
+let hudEditBackup = null;
 
 function hudScaleLabel() {
   const el = document.getElementById('hud-edit-scale');
   if (!el) return;
-  el.textContent = hudSelected >= 0 ? Math.round(hudEntry(hudSelected)[2] * 100) + '%' : '—';
+  el.textContent = hudSelected >= 0
+    ? Math.round(hudEntry(HUD_EDIT_TARGETS[hudSelected])[2] * 100) + '%'
+    : '—';
+}
+
+/** 选中一个 HUD 组件：高亮描边 + 更新缩放读数 */
+function selectHudTarget(i) {
+  hudSelected = i;
+  HUD_EDIT_TARGETS.forEach((sel, idx) => {
+    const el = document.querySelector(sel);
+    if (el) el.classList.toggle('hud-edit-sel', idx === i);
+  });
+  hudScaleLabel();
 }
 
 function adjustHudScale(delta) {
@@ -67384,12 +68179,13 @@ function adjustHudScale(delta) {
     toast('先点选一个 HUD 组件', 1200);
     return;
   }
-  const e = hudEntry(hudSelected);
+  const sel = HUD_EDIT_TARGETS[hudSelected];
+  const e = hudEntry(sel);
   const s = Math.max(0.5, Math.min(2, Math.round((e[2] + delta) * 10) / 10));
   const lay = hudLayoutData();
-  lay[hudSelected] = [e[0], e[1], s];
+  lay[sel] = [e[0], e[1], s];
   store.set('hudLayout', lay);
-  const el = document.querySelector(HUD_EDIT_TARGETS[hudSelected]);
+  const el = document.querySelector(sel);
   if (el) el.style.transform = hudTransform(e[0], e[1], s);
   hudScaleLabel();
 }
@@ -67398,9 +68194,13 @@ function onHudDragStart(e) {
   if (!hudEditOn) return;
   const el = e.currentTarget;
   const i = Number(el.dataset.hudDrag);
-  hudSelected = i;
-  hudScaleLabel();
-  hudDrag = { el, i, base: hudEntry(i), sx: e.clientX, sy: e.clientY, x: 0, y: 0 };
+  selectHudTarget(i);
+  const sel = HUD_EDIT_TARGETS[i];
+  // 初始坐标必须取当前存档值：只点击不拖动时，松开会把坐标原样写回
+  const base = hudEntry(sel);
+  // 记录拖动前的实际矩形，用于边界限制
+  const rect = el.getBoundingClientRect();
+  hudDrag = { el, sel, base, rect, sx: e.clientX, sy: e.clientY, x: base[0], y: base[1] };
   el.setPointerCapture?.(e.pointerId);
   el.addEventListener('pointermove', onHudDragMove);
   el.addEventListener('pointerup', onHudDragEnd);
@@ -67411,18 +68211,23 @@ function onHudDragStart(e) {
 
 function onHudDragMove(e) {
   if (!hudDrag) return;
-  const dx = (e.clientX - hudDrag.sx) / window.innerWidth * 100;
-  const dy = (e.clientY - hudDrag.sy) / window.innerHeight * 100;
-  hudDrag.x = hudDrag.base[0] + dx;
-  hudDrag.y = hudDrag.base[1] + dy;
+  // 边界限制：组件整体留在视口内（留 6px 余量），避免拖出屏幕后找不回来
+  const margin = 6;
+  const r = hudDrag.rect;
+  let dx = e.clientX - hudDrag.sx;
+  let dy = e.clientY - hudDrag.sy;
+  dx = Math.max(Math.min(dx, window.innerWidth - margin - r.right), margin - r.left);
+  dy = Math.max(Math.min(dy, window.innerHeight - margin - r.bottom), margin - r.top);
+  hudDrag.x = hudDrag.base[0] + dx / window.innerWidth * 100;
+  hudDrag.y = hudDrag.base[1] + dy / window.innerHeight * 100;
   hudDrag.el.style.transform = hudTransform(hudDrag.x, hudDrag.y, hudDrag.base[2]);
 }
 
 function onHudDragEnd() {
   if (!hudDrag) return;
-  const { el, i, x, y, base } = hudDrag;
+  const { el, sel, x, y, base } = hudDrag;
   const lay = hudLayoutData();
-  lay[i] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
+  lay[sel] = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, base[2]];
   store.set('hudLayout', lay);
   el.removeEventListener('pointermove', onHudDragMove);
   el.removeEventListener('pointerup', onHudDragEnd);
@@ -67441,8 +68246,8 @@ function startHudEdit() {
   }
   document.body.classList.add('hud-editing', 'hud-preview-on');
   document.getElementById('hud-edit-bar').classList.remove('hidden');
-  hudSelected = -1;
-  hudScaleLabel();
+  hudEditBackup = JSON.stringify(hudLayoutData());
+  selectHudTarget(-1);
   HUD_EDIT_TARGETS.forEach((sel, i) => {
     const el = document.querySelector(sel);
     if (!el) return;
@@ -67459,8 +68264,11 @@ function stopHudEdit() {
   document.getElementById('hud-edit-bar').classList.add('hidden');
   HUD_EDIT_TARGETS.forEach((sel) => {
     const el = document.querySelector(sel);
-    if (el) el.removeEventListener('pointerdown', onHudDragStart);
+    if (!el) return;
+    el.removeEventListener('pointerdown', onHudDragStart);
+    el.classList.remove('hud-edit-sel');
   });
+  hudEditBackup = null;
   const pauseEl = document.getElementById('pause');
   if (pauseEl && pauseEl.dataset.hudReopen === '1') {
     delete pauseEl.dataset.hudReopen;
@@ -67472,13 +68280,19 @@ document.getElementById('settings-hud').addEventListener('click', () => {
   closeSettings();
   startHudEdit();
 });
-document.getElementById('hud-edit-save').addEventListener('click', () => {
+document.getElementById('hud-edit-cancel').addEventListener('click', () => {
+  // 撤销本次编辑期间的所有改动，恢复到进入编辑前的布局
+  if (hudEditBackup !== null) {
+    store.set('hudLayout', JSON.parse(hudEditBackup));
+    applyHudLayout();
+  }
   stopHudEdit();
-  toast('HUD 布局已保存', 1200);
+  toast('已撤销本次调整', 1200);
 });
 document.getElementById('hud-edit-reset').addEventListener('click', () => {
   store.set('hudLayout', {});
   applyHudLayout();
+  hudScaleLabel();
   toast('HUD 布局已重置', 1200);
 });
 document.getElementById('hud-edit-exit').addEventListener('click', stopHudEdit);
@@ -67779,10 +68593,15 @@ buildTrack(TRACK_DEFS[0]);
 showGarage();
 updateCoins();
 
-// 启动时恢复上次选择的难度
+// 启动时恢复上次选择的赛道难度与 AI 对手实力
 {
   const sel = document.getElementById('opt-diff');
   if (sel) sel.value = String(save.settings.difficulty);
+  const aiSel = document.getElementById('opt-ai');
+  if (aiSel) aiSel.value = String(save.settings.aiLevel);
+  const boostEl = document.getElementById('opt-ai-boost');
+  if (boostEl) boostEl.value = String(save.settings.aiBoost || 0);
+  syncAiBoostRows();
 }
 
 tick();
@@ -67794,6 +68613,7 @@ if (new URLSearchParams(location.search).has('debug')) {
     get state() { return state; },
     get player() { return player; },
     get rival() { return rival; },
+    get ai() { return ai; },
     get track() { return track; },
     get paused() { return paused; },
     // 供自动化测试在页面内直接驱动物理与切换赛道，不依赖渲染帧
