@@ -4,8 +4,11 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 // ---------------- 真实车模（内嵌 GLB） ----------------
 // 管道：vendor/models/<id>.glb → 构建脚本扫描并内嵌成 base64 → GLTFLoader.parse → 挂到车上。
 // REAL_MODEL_IDS 是唯一开关：接新车型 = 把模型放到 vendor/models/<id>.glb，再在这里加 id。
-// 模型说明：车头朝 +Z、车轮落在 y=0，世界尺寸是真实车的 1/100。
-const REAL_MODEL_IDS = new Set(['jesko']);
+// 模型说明：车头朝 +Z、车轮落在 y=0、单位米、车长 4.60。
+const REAL_MODEL_IDS = new Set([
+  'jesko', 'laferrari', 'fxxk', 'bolide', 'valkyrie', 'sf90xx',
+  'gt3rs', 'u9x', 'huayrarevo', 'jeskoabsolut', 'essenza',
+]);
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
 
@@ -38,7 +41,7 @@ function attachRealModel(group, id) {
     // 车组已被移除（换车/换赛道）时不再挂载
     if (!group.parent) return;
     const model = source.clone(true);
-    model.scale.setScalar(100);        // 模型世界尺寸是真实车的 1/100
+    model.scale.setScalar(1);          // 模型已是米制真实尺寸，无需缩放
     model.rotation.y = Math.PI / 2;    // 模型车头 +Z → 游戏车头 +X
     model.traverse((o) => {
       if (!o.isMesh) return;
