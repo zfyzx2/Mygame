@@ -4,3 +4,7 @@ node_modules/
 race-debug.html
 Thumbs.db
 .DS_Store
+
+# 构建产物：由 tools/build-single.mjs 生成，CI 会自行构建，不纳入版本管理
+赛车网页游戏-改进版/02-源代码/dist/
+_review/
