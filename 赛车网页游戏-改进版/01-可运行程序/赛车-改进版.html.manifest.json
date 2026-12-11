@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-11T12:32:16.870Z",
+  "at": "2026-12-11T13:59:20.436Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -66,6 +66,10 @@
       "89b390cb85417ef9621950a2c0a0c364"
     ],
     [
+      "src/quality.js",
+      "5e1cc75ea474243a81eb0b39b3fd9e0a"
+    ],
+    [
       "src/landmarks.js",
       "66333f06dfcbc31da98f44e40734b709"
     ],
@@ -83,7 +87,7 @@
     ],
     [
       "src/car.js",
-      "00219623dbe9213c2aaac48ec947d090"
+      "24ca7f7e25adec60a239d0270f694a6c"
     ],
     [
       "src/ai.js",
@@ -99,7 +103,7 @@
     ],
     [
       "src/skid.js",
-      "0ce3ce8550676a0cde1901b59bfde04a"
+      "20252b5ea917a97ef1a7fee5f54ab518"
     ],
     [
       "src/editor.js",
@@ -119,11 +123,11 @@
     ],
     [
       "src/ghost.js",
-      "c6149114bf3bf2fb18a5845412c794d1"
+      "febcd47a6d703f43c4d4d26c14caef6c"
     ],
     [
       "src/main.js",
-      "d06b5845ba807e566ae1116fc37828ec"
+      "a9ff720cf149216a283bfd13382a6da3"
     ],
     [
       "vendor/models/bolide.glb",
