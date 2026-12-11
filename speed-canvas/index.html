@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>极速画布 · SPEED CANVAS — 画一条线，把它开到极限</title>
+<meta name="description" content="极速画布是一款可直接在浏览器运行的 3D 赛车游戏：38 台超跑、25 条常驻赛道、30 关闯关、双人分屏、自由绘制赛道，支持单文件离线游玩。">
+<meta property="og:title" content="极速画布 · SPEED CANVAS">
+<meta property="og:description" content="画一条线，把它开到极限。38 台超跑、双人同屏、自由赛道，无需安装即可开赛。">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23090c10'/%3E%3Cpath d='M14 14h38L42 25H26l-5 7h19l-9 10H14l8-11H12z' fill='%23c7ff3d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+
+<header class="site-header" id="siteHeader">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="极速画布首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40"><path d="M8 7h27L26 16H17l-4 6h14l-8 11H6l7-10H8z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text">极速画布<em>SPEED CANVAS</em></span>
+    </a>
+    <nav class="nav" id="siteNav" aria-label="页面导航">
+      <a href="#features">驾驶</a>
+      <a href="#modes">玩法</a>
+      <a href="#cars">赛车</a>
+      <a href="#tracks">赛道</a>
+      <a href="#controls">操作</a>
+    </nav>
+    <a class="header-cta" href="https://zfyzx2.github.io/Mygame/" target="_blank" rel="noopener noreferrer">立即开赛 <span>↗</span></a>
+    <button class="nav-toggle" id="navToggle" aria-label="展开导航" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="top">
+    <div class="hero-grid" aria-hidden="true"></div>
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="wrap hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow reveal">3D 浏览器赛车 · 无需安装 · 支持离线</p>
+        <h1 class="hero-brand reveal">极速画布<span>SPEED CANVAS</span></h1>
+        <p class="hero-title reveal">画一条线。<br><strong>把它开到极限。</strong></p>
+        <p class="hero-lead reveal">从世界级超跑到亲手绘制的赛道，从一个人的最快圈到双人同屏对决。踩下油门，让每一个弯道都有你的答案。</p>
+        <div class="hero-actions reveal">
+          <a class="btn btn-primary" href="https://zfyzx2.github.io/Mygame/" target="_blank" rel="noopener noreferrer">在线立即开赛 <span>↗</span></a>
+          <a class="btn btn-secondary" data-offline-link href="../赛车网页游戏-改进版/01-可运行程序/赛车-改进版.html">打开本地离线版 <span>→</span></a>
+        </div>
+        <p class="hero-note reveal">在线打开时可下载单文件离线版；在这台电脑上也可以双击同目录的「启动赛车游戏」快捷方式。</p>
+      </div>
+
+      <div class="hero-visual reveal" aria-label="一条发光赛道与正在行驶的绿色赛车">
+        <div class="visual-index" aria-hidden="true">01 / CUSTOM CIRCUIT</div>
+        <svg class="circuit" viewBox="0 0 720 600" role="img" aria-label="自定义赛道示意图">
+          <defs>
+            <pattern id="smallGrid" width="44" height="44" patternUnits="userSpaceOnUse">
+              <path d="M44 0H0V44" fill="none" stroke="rgba(255,255,255,.055)" stroke-width="1"/>
+            </pattern>
+            <filter id="trackGlow" x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur stdDeviation="8" result="blur"/>
+              <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+            <path id="racePath" d="M126 411C66 294 135 134 288 141C402 146 447 69 557 111C681 158 667 289 590 335C516 379 548 466 422 493C294 521 180 512 126 411Z"/>
+          </defs>
+          <rect width="720" height="600" fill="url(#smallGrid)"/>
+          <g class="track-road">
+            <use href="#racePath" fill="none" stroke="#050709" stroke-width="48"/>
+            <use href="#racePath" fill="none" stroke="#262d30" stroke-width="38"/>
+            <use href="#racePath" fill="none" stroke="#4c5657" stroke-width="2"/>
+            <use class="track-center" href="#racePath" fill="none" stroke="#c7ff3d" stroke-width="2" stroke-dasharray="10 17"/>
+          </g>
+          <g class="start-line" transform="translate(127 408) rotate(25)">
+            <rect x="-21" y="-5" width="42" height="10" fill="#f4f7f2"/>
+            <path d="M-14-5v10M0-5v10M14-5v10M-21 0h42" stroke="#090c10" stroke-width="5"/>
+          </g>
+          <g filter="url(#trackGlow)">
+            <rect x="-11" y="-6" width="22" height="12" rx="4" fill="#c7ff3d">
+              <animateMotion dur="8s" repeatCount="indefinite" rotate="auto"><mpath href="#racePath"/></animateMotion>
+            </rect>
+          </g>
+          <g fill="#f4f7f2" font-family="Arial, sans-serif" font-size="12" letter-spacing="2">
+            <text x="72" y="118">SECTOR 01</text>
+            <text x="526" y="525">SECTOR 03</text>
+          </g>
+          <g stroke="#c7ff3d" stroke-width="1" opacity=".6">
+            <path d="M110 126h34M127 109v34M554 102h34M571 85v34"/>
+          </g>
+        </svg>
+        <div class="visual-speed" aria-hidden="true"><b>420</b><span>KM/H · TOP SPEED</span></div>
+        <div class="visual-caption"><span>YOUR LINE</span><b>YOUR RULES.</b></div>
+      </div>
+    </div>
+
+    <dl class="wrap hero-stats reveal">
+      <div><dt data-count="38">38</dt><dd>台个性赛车</dd></div>
+      <div><dt data-count="25">25</dt><dd>条常驻赛道</dd></div>
+      <div><dt data-count="30">30</dt><dd>关生涯挑战</dd></div>
+      <div><dt data-count="7">7</dt><dd>档 AI 难度</dd></div>
+    </dl>
+  </section>
+
+  <section class="section" id="features">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <span class="section-no">01</span>
+        <div><p class="section-en">DRIVER FEEL</p><h2>漂移与抓地，都能跑出答案</h2></div>
+      </header>
+      <p class="section-lead reveal">不是同一件物理外衣换一套参数。两种跑法有各自的节奏、资源管理与操作选择。</p>
+
+      <div class="drive-duel">
+        <article class="drive-mode reveal">
+          <span class="mode-kicker">DRIFT / 滑移的艺术</span>
+          <h3>手刹起漂，方向控角。</h3>
+          <p>长按方向把角度推向你想要的位置，在油门、刹车与反打之间维持平衡。漂移不再是演出，而是可以练习的技术。</p>
+          <ul><li>方向键调整目标漂移角</li><li>手刹与刹车参与修正姿态</li><li>反打方向，干净地结束漂移</li></ul>
+        </article>
+        <article class="drive-mode reveal">
+          <span class="mode-kicker">GRIP / 走线的纪律</span>
+          <h3>晚一点刹车，早一点全油。</h3>
+          <p>寻找最佳行车线，管理轮胎抓地力占用。抓地跑法将氮气替换为电量，通过制动回收能量，再把速度释放在正确的直道。</p>
+          <ul><li>按曲率匹配弯速与刹车点</li><li>制动为电机充电</li><li>轮胎占用率驱动打滑与锁胎</li></ul>
+        </article>
+      </div>
+      <div class="engineering-line reveal">
+        <span>下压力随速度变化</span><span>风阻参与真实加速</span><span>AI 与玩家共用物理规则</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="modes">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <span class="section-no">02</span>
+        <div><p class="section-en">WAYS TO RACE</p><h2>从第一圈，到下一场对决</h2></div>
+      </header>
+      <div class="mode-list">
+        <article class="mode-row reveal">
+          <span class="mode-index">01</span><div><h3>30 关闯关</h3><p>从基础控车到高难赛道，一步步挑战三星线与更强的对手。</p></div><span class="mode-tag">CAMPAIGN</span>
+        </article>
+        <article class="mode-row reveal">
+          <span class="mode-index">02</span><div><h3>双人同屏</h3><p>各自选车、各自选择跑法，上下分屏共享同一场比赛。</p></div><span class="mode-tag">2 PLAYERS</span>
+        </article>
+        <article class="mode-row reveal">
+          <span class="mode-index">03</span><div><h3>把想象画成赛道</h3><p>自由绘制闭环或点对点路线，也可以用 AI 一次生成 30 条随机赛道。</p></div><span class="mode-tag">TRACK EDITOR</span>
+        </article>
+        <article class="mode-row reveal">
+          <span class="mode-index">04</span><div><h3>与过去的自己竞速</h3><p>幽灵回放保留整场与单圈纪录，让下一次刹车、下一次出弯都有比较。</p></div><span class="mode-tag">GHOST LAP</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section showroom" id="cars">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <span class="section-no">03</span>
+        <div><p class="section-en">THE MACHINES</p><h2>38 台赛车，各有各的快</h2></div>
+      </header>
+      <p class="section-lead reveal">五维属性决定性格，而不是只换一个外壳。选择下面的赛车，看看哪一台更像你。</p>
+
+      <div class="showroom-layout reveal">
+        <div class="car-stage" id="carStage">
+          <span class="car-stage-label">SELECTED MACHINE</span>
+          <span class="car-stage-number" id="carNumber">01</span>
+          <svg class="car-silhouette" viewBox="0 0 760 300" role="img" aria-label="赛车侧面剪影">
+            <g class="speed-streaks" stroke="currentColor" stroke-linecap="round">
+              <path d="M34 113h190M8 145h154M62 179h118"/>
+            </g>
+            <path class="car-body" d="M113 192l35-55 99-20 81-70 179-5 104 65 76 22 28 42-15 29H90l-16-20z"/>
+            <path class="car-glass" d="M337 57l-69 57 113-5 73-58zM461 51l-68 58 112 4 60-49z"/>
+            <path class="car-detail" d="M115 177h118l30-48M588 121l-20 66M100 194h565"/>
+            <g class="car-wheel" transform="translate(235 196)"><circle r="54"/><circle class="wheel-inner" r="27"/><circle class="wheel-hub" r="7"/></g>
+            <g class="car-wheel" transform="translate(588 196)"><circle r="54"/><circle class="wheel-inner" r="27"/><circle class="wheel-hub" r="7"/></g>
+            <path class="car-accent" d="M90 199h570l-11 17H104z"/>
+          </svg>
+          <div class="car-stage-floor" aria-hidden="true"></div>
+        </div>
+        <div class="car-detail-panel">
+          <p class="car-brand" id="carBrand">KOENIGSEGG</p>
+          <h3 id="carName">Jesko</h3>
+          <p class="car-description" id="carDescription"></p>
+          <div class="car-grade" id="carGrade">S</div>
+          <div class="car-stats" id="carStats"></div>
+          <p class="car-recommend" id="carRecommend"></p>
+        </div>
+      </div>
+      <div class="car-tabs reveal" id="carTabs" role="tablist" aria-label="精选赛车"></div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="tracks">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <span class="section-no">04</span>
+        <div><p class="section-en">THE CIRCUITS</p><h2>每一条赛道，都逼你换一种快法</h2></div>
+      </header>
+      <p class="section-lead reveal">高速环道拼尾速，连续 S 弯拼节奏，窄巷与高架拼胆量。以下只是 25 条常驻赛道中的一部分。</p>
+      <div class="track-toolbar reveal">
+        <div class="chip-row" id="trackFilters" role="group" aria-label="按赛道类型筛选">
+          <button class="chip active" type="button" data-filter="全部">全部</button>
+          <button class="chip" type="button" data-filter="高速">高速</button>
+          <button class="chip" type="button" data-filter="技术">技术</button>
+          <button class="chip" type="button" data-filter="起伏">起伏</button>
+          <button class="chip" type="button" data-filter="街道">街道</button>
+        </div>
+        <label class="search-box">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></svg>
+          <input type="search" id="trackSearch" placeholder="搜索赛道，如：山脊、峡谷、上海…" aria-label="搜索精选赛道">
+        </label>
+      </div>
+      <p class="result-hint" id="trackHint"></p>
+      <div class="track-list reveal" id="trackList"></div>
+      <p class="empty-state" id="trackEmpty" hidden>没有匹配的赛道，换个关键词试试。</p>
+    </div>
+  </section>
+
+  <section class="section" id="controls">
+    <div class="wrap">
+      <header class="section-head reveal">
+        <span class="section-no">05</span>
+        <div><p class="section-en">READY TO RACE</p><h2>一块键盘，两位车手</h2></div>
+      </header>
+      <div class="controls-layout">
+        <article class="control-column reveal">
+          <span class="player-tag">P1</span><h3>主驾驶位</h3>
+          <dl class="key-list">
+            <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>加速 / 刹车</dd></div>
+            <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>转向</dd></div>
+            <div><dt><kbd>H</kbd><kbd>J</kbd></dt><dd>漂移 / 刹车</dd></div>
+            <div><dt><kbd>U</kbd></dt><dd>氮气</dd></div>
+            <div><dt><kbd>K</kbd></dt><dd>回到赛道</dd></div>
+          </dl>
+        </article>
+        <article class="control-column reveal">
+          <span class="player-tag">P2</span><h3>副驾驶位？不，是对手。</h3>
+          <dl class="key-list">
+            <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>加速 / 刹车</dd></div>
+            <div><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>转向</dd></div>
+            <div><dt><kbd>1</kbd><kbd>2</kbd></dt><dd>漂移 / 刹车</dd></div>
+            <div><dt><kbd>0</kbd></dt><dd>氮气</dd></div>
+            <div><dt><kbd>3</kbd></dt><dd>回到赛道</dd></div>
+          </dl>
+        </article>
+        <aside class="start-steps reveal">
+          <p class="section-en">THREE STEPS</p>
+          <ol><li><span>01</span>选择你的赛车与跑法</li><li><span>02</span>选择赛道、难度与对手</li><li><span>03</span>倒计时结束，踩下油门</li></ol>
+          <p>游戏也支持触屏按键、自定义键位与 HUD 布局。</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="final-cta" id="play">
+    <div class="final-lines" aria-hidden="true"></div>
+    <div class="wrap final-inner reveal">
+      <p class="section-en">THE NEXT LAP IS YOURS</p>
+      <h2>下一个最快圈，<br>等你亲手画出来。</h2>
+      <div class="final-actions">
+        <a class="btn btn-primary" href="https://zfyzx2.github.io/Mygame/" target="_blank" rel="noopener noreferrer">立即进入游戏 <span>↗</span></a>
+        <a class="btn btn-secondary" data-offline-link href="../赛车网页游戏-改进版/01-可运行程序/赛车-改进版.html">离线开赛 <span>→</span></a>
+      </div>
+      <p>在线版打开即玩 · 可下载单文件离线游玩 · 进度保存在当前浏览器</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div><p class="footer-brand">极速画布 · SPEED CANVAS</p><p>一款关于速度、走线与创造力的 3D 浏览器赛车游戏。</p></div>
+    <div class="footer-meta"><p>单机 / 双人 / 闯关 / 赛道编辑器</p><p>2026 · START YOUR ENGINE</p></div>
+  </div>
+</footer>
+
+<button class="to-top" id="toTop" type="button" aria-label="回到顶部">↑</button>
+<noscript><p class="noscript">启用 JavaScript 后可使用车辆切换与赛道筛选；游戏入口仍可正常打开。</p></noscript>
+<script src="data/site-data.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
