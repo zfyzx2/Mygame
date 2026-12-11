@@ -71,17 +71,18 @@ const SUITE = String.raw`
     const cm = clouds && clouds.material;
     rec.cloudTex = !!(cm && ((cm.map && cm.map.isTexture) || (cm.uniforms && cm.uniforms.uMap && cm.uniforms.uMap.value && cm.uniforms.uMap.value.isTexture)));
     rec.cloudTransparent = !!(clouds && clouds.material && clouds.material.transparent);
-    // uniform 与调色板一致
+    // 天穹已改为 three Sky：检查大气 uniform 与 track.skyParams（style.time/weather 推导）一致
     const u = dome && dome.material.uniforms;
-    const pal = sc.palette;
-    const hex = (c) => (c ? c.getHexString() : null);
-    rec.uTop = u ? hex(u.uTop.value) : null;
-    rec.palTop = (pal.skyTop || '').replace('#', '');
-    rec.uHorizon = u ? hex(u.uHorizon.value) : null;
-    rec.palFog = (pal.fog || '').replace('#', '');
-    rec.sunNorm = u ? +u.uSunDir.value.length().toFixed(3) : 0;
-    rec.sunDir = u ? u.uSunDir.value.toArray().map((v) => +v.toFixed(2)) : null;
-    rec.palSun = pal.sun || null;
+    rec.skyParams = t.skyParams || null;
+    rec.skyU = u ? {
+      turbidity: u.turbidity ? u.turbidity.value : null,
+      rayleigh: u.rayleigh ? u.rayleigh.value : null,
+      mie: u.mieCoefficient ? u.mieCoefficient.value : null,
+      mieG: u.mieDirectionalG ? u.mieDirectionalG.value : null,
+      sunNorm: u.sunPosition ? +u.sunPosition.value.length().toFixed(3) : 0,
+      sunY: u.sunPosition ? +u.sunPosition.value.y.toFixed(3) : 0,
+    } : null;
+    rec.sunDir = u && u.sunPosition ? u.sunPosition.value.toArray().map((v) => +v.toFixed(2)) : null;
     // 云层漂移（tick 推进时间）
     if (sc.tick) sc.tick(0);
     const r0 = clouds ? +clouds.rotation.y.toFixed(4) : 0;
@@ -151,14 +152,27 @@ try {
   const T = r.tracks;
 
   const bad1 = T.filter((t) => !(t.hasSky && t.dome && t.domeShader && t.domeBack && t.domeNoDepth && t.domeOrder < 0 && t.clouds));
-  chk('S1', '天穹结构（渐变球 + 云层）', bad1.length === 0,
+  chk('S1', '天穹结构（Sky 大气散射 + 云层）', bad1.length === 0,
     bad1.length ? bad1.map((t) => t.id).join('; ')
-      : '10 条赛道均有天穹：ShaderMaterial/BackSide/不写深度/负渲染序，云层带贴图');
+      : '全部赛道均有天穹：Sky ShaderMaterial/BackSide/不写深度/负渲染序，云层带贴图');
 
-  const bad2 = T.filter((t) => t.uTop !== t.palTop || t.uHorizon !== t.palFog || Math.abs(t.sunNorm - 1) > 0.01 || !t.drift);
-  chk('S2', '天穹取主题配色、太阳方向归一、云会漂移', bad2.length === 0,
-    bad2.length ? bad2.map((t) => `${t.id} top=${t.uTop}/${t.palTop} fog=${t.uHorizon}/${t.palFog} sun=${t.sunNorm} drift=${t.drift}`).join('; ')
-      : `天顶/地平线分别取自 palette.skyTop 与 palette.fog，太阳方位 ${JSON.stringify(T[3].sunDir)}，云层随时间旋转`);
+  const bad2 = T.filter((t) => {
+    const s = t.skyU; const p = t.skyParams;
+    if (!s || !p || !t.drift) return true;
+    if (Math.abs(s.turbidity - p.turbidity) > 1e-6
+      || Math.abs(s.rayleigh - p.rayleigh) > 1e-6
+      || Math.abs(s.mie - p.mieCoefficient) > 1e-6
+      || Math.abs(s.mieG - p.mieDirectionalG) > 1e-6) return true;
+    if (Math.abs(s.sunNorm - 1) > 0.01) return true;
+    // 太阳仰角必须与时段参数一致（单位向量 y = sin(elevation)）
+    return Math.abs(s.sunY - Math.sin((p.elevation * Math.PI) / 180)) > 0.01;
+  });
+  chk('S2', '天空取风格大气参数（turbidity/rayleigh/mie/太阳）、云会漂移', bad2.length === 0,
+    bad2.length ? bad2.map((t) => `${t.id} t=${t.skyU && t.skyU.turbidity}/${t.skyParams && t.skyParams.turbidity} ` +
+      `r=${t.skyU && t.skyU.rayleigh}/${t.skyParams && t.skyParams.rayleigh} sun=1/${t.skyU && t.skyU.sunNorm}`).join('; ')
+      : `turbidity ${Math.min(...T.map((t) => t.skyU.turbidity))}~${Math.max(...T.map((t) => t.skyU.turbidity))}，` +
+        `rayleigh ${Math.min(...T.map((t) => t.skyU.rayleigh))}~${Math.max(...T.map((t) => t.skyU.rayleigh))}，` +
+        `太阳方位 ${JSON.stringify(T[3].sunDir)}，云层随时间旋转`);
 
   const bad3 = T.filter((t) => t.shown3d !== true || !t.bgTexture);
   chk('S3', '天穹在 3D 下可见且背景仍是贴图', bad3.length === 0,

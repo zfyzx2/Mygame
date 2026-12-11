@@ -27,7 +27,7 @@ fs.mkdirSync(OUTDIR, { recursive: true });
 const proc = spawn(EDGE, ['--headless=new', '--enable-unsafe-swiftshader', '--use-gl=angle',
   '--use-angle=swiftshader', '--no-first-run', '--allow-file-access-from-files',
   '--hide-scrollbars', `--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`,
-  '--window-size=1000,760', PAGE], { stdio: 'ignore' });
+  '--window-size=1304,812', PAGE], { stdio: 'ignore' });
 
 let ws; let seq = 0; const pending = new Map();
 const send = (m, p = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method: m, params: p })); });

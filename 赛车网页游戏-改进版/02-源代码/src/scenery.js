@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Sky } from '../vendor/Sky.js';
 
 /**
  * 赛道场景主题化
@@ -484,43 +485,71 @@ function cloudTexture() {
  * 保留 scene.background（主题渐变贴图）不动，天穹只是叠加在上面的半球；
  * 着色器里没有任何噪声循环，云交给一张共享贴图，低配/软件渲染也扛得住。
  */
-function buildSky(pal) {
+function buildSky(pal, skyParams) {
   const group = new THREE.Group();
   group.name = 'sky-dome';
 
-  const skyGeo = new THREE.SphereGeometry(820, 28, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    uniforms: {
-      uTop: { value: new THREE.Color(pal.skyTop) },
-      uHorizon: { value: new THREE.Color(pal.fog || pal.skyHorizon) },
-      uBottom: { value: new THREE.Color(pal.skyBottom) },
-      uSunColor: { value: new THREE.Color(pal.sunColor || '#fff4de') },
-      uSunDir: { value: new THREE.Vector3(0.3, 0.7, 0.6).normalize() },
-    },
-    vertexShader: 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: [
-      'varying vec3 vDir;',
-      'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uBottom;',
-      'uniform vec3 uSunColor; uniform vec3 uSunDir;',
-      'void main(){',
-      '  vec3 d = normalize(vDir);',
-      '  float h = d.y;',
-      '  vec3 col = mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.62));',
-      '  col = mix(uBottom, col, smoothstep(-0.32, 0.03, h));',
-      '  float sd = max(dot(d, normalize(uSunDir)), 0.0);',
-      '  col += uSunColor * (pow(sd, 900.0) * 1.6 + pow(sd, 32.0) * 0.14 + pow(sd, 5.0) * 0.045);',
-      '  gl_FragColor = vec4(col, 1.0);',
-      '}',
-    ].join('\n'),
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  });
-  const dome = new THREE.Mesh(skyGeo, skyMat);
-  dome.name = 'sky-gradient';
-  dome.frustumCulled = false;
-  dome.renderOrder = -12;
-  group.add(dome);
+  let sunDir;
+  if (skyParams) {
+    // 有风格：用 three 官方 Sky（Preetham 大气散射），
+    // turbidity/rayleigh/mie 系数与太阳方位由 style.time/weather 推导（见 styles.js）。
+    const sky = new Sky();
+    sky.name = 'sky-gradient';
+    sky.frustumCulled = false;
+    sky.renderOrder = -12;
+    sky.scale.setScalar(3000);
+    const u = sky.material.uniforms;
+    u.turbidity.value = skyParams.turbidity;
+    u.rayleigh.value = skyParams.rayleigh;
+    u.mieCoefficient.value = skyParams.mieCoefficient;
+    u.mieDirectionalG.value = skyParams.mieDirectionalG;
+    const phi = ((90 - skyParams.elevation) * Math.PI) / 180;
+    const theta = (skyParams.azimuth * Math.PI) / 180;
+    sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+    u.sunPosition.value.copy(sunDir);
+    group.add(sky);
+  } else {
+    // 无风格（老自绘赛道存档）：沿用原渐变天穹
+    const skyGeo = new THREE.SphereGeometry(820, 28, 16);
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTop: { value: new THREE.Color(pal.skyTop) },
+        uHorizon: { value: new THREE.Color(pal.fog || pal.skyHorizon) },
+        uBottom: { value: new THREE.Color(pal.skyBottom) },
+        uSunColor: { value: new THREE.Color(pal.sunColor || '#fff4de') },
+        uSunDir: { value: new THREE.Vector3(0.3, 0.7, 0.6).normalize() },
+      },
+      vertexShader: 'varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'varying vec3 vDir;',
+        'uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uBottom;',
+        'uniform vec3 uSunColor; uniform vec3 uSunDir;',
+        'void main(){',
+        '  vec3 d = normalize(vDir);',
+        '  float h = d.y;',
+        '  vec3 col = mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.62));',
+        '  col = mix(uBottom, col, smoothstep(-0.32, 0.03, h));',
+        '  float sd = max(dot(d, normalize(uSunDir)), 0.0);',
+        '  col += uSunColor * (pow(sd, 900.0) * 1.6 + pow(sd, 32.0) * 0.14 + pow(sd, 5.0) * 0.045);',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '}',
+      ].join('\n'),
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    const dome = new THREE.Mesh(skyGeo, skyMat);
+    dome.name = 'sky-gradient';
+    dome.frustumCulled = false;
+    dome.renderOrder = -12;
+    group.add(dome);
+
+    const sun = pal.sun || [130, 38];
+    const az = (sun[0] * Math.PI) / 180;
+    const el = (sun[1] * Math.PI) / 180;
+    sunDir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+    skyMat.uniforms.uSunDir.value.copy(sunDir);
+  }
 
   // 云层：从天顶一直铺到地平线附近；边缘用着色器按仰角淡出，
   // 否则近地平线会出现一条"白云墙"的硬边。
@@ -562,13 +591,7 @@ function buildSky(pal) {
   clouds.renderOrder = -11;
   group.add(clouds);
 
-  const sun = pal.sun || [130, 38];
-  const az = (sun[0] * Math.PI) / 180;
-  const el = (sun[1] * Math.PI) / 180;
-  const dir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
-  skyMat.uniforms.uSunDir.value.copy(dir);
-
-  group.userData.sunDir = dir;
+  group.userData.sunDir = sunDir;
   group.userData.cloudCover = pal.cloud === undefined ? 0.45 : pal.cloud;
   cloudMat.opacity = 0.35 + group.userData.cloudCover * 0.7;
   return group;
@@ -1937,7 +1960,7 @@ export function buildScenery(track, key) {
   group.add(ctx.air);
 
   // 天穹放在最后加：它不参与净距/道具审计，只是一个跟随相机的背景层
-  const sky = buildSky(ctx.pal);
+  const sky = buildSky(ctx.pal, track.skyParams);
   group.add(sky);
 
   let tris = 0;

@@ -316,3 +316,44 @@ export function nextStyleAfter(id) {
   const i = STYLES.findIndex((s) => s.id === id);
   return STYLES[(i + 1) % STYLES.length];
 }
+
+// ---------------- 天空大气参数（three Sky） ----------------
+// 时段决定太阳仰角与基础散射；天气在此基础上叠加浑浊度与米散射。
+// 数值按 Preetham 模型的经验区间取值，避免浑浊度过高时整体发灰。
+const SKY_TIME_BASE = {
+  dawn: { elevation: 6, azimuth: 95, turbidity: 3.6, rayleigh: 1.6, mieCoefficient: 0.005, mieDirectionalG: 0.80 },
+  noon: { elevation: 58, azimuth: 140, turbidity: 2.2, rayleigh: 0.7, mieCoefficient: 0.004, mieDirectionalG: 0.85 },
+  dusk: { elevation: 4, azimuth: 250, turbidity: 5.2, rayleigh: 2.4, mieCoefficient: 0.006, mieDirectionalG: 0.78 },
+  night: { elevation: -8, azimuth: 210, turbidity: 6.5, rayleigh: 0.5, mieCoefficient: 0.003, mieDirectionalG: 0.90 },
+};
+
+const SKY_WEATHER_ADD = {
+  clear: { turbidity: 0, rayleigh: 0, mieCoefficient: 0 },
+  cloudy: { turbidity: 2.5, rayleigh: 0.25, mieCoefficient: 0 },
+  rain: { turbidity: 4.5, rayleigh: 0.9, mieCoefficient: 0.002 },
+  snow: { turbidity: 3.5, rayleigh: 0.5, mieCoefficient: 0.001 },
+  fog: { turbidity: 6.0, rayleigh: 0.8, mieCoefficient: 0.003 },
+  sand: { turbidity: 10, rayleigh: 1.2, mieCoefficient: 0.02 },
+  storm: { turbidity: 8.0, rayleigh: 1.4, mieCoefficient: 0.006 },
+};
+
+const clampNum = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * 由风格的 time/weather 推导 three Sky 的五个参数。
+ * 方位角优先取 palette.sun[0]（各风格已按日照方向配置），
+ * 仰角按时段固定（夜间为负，Sky 自然压暗），不参与物理光照。
+ */
+export function skyParamsFor(style) {
+  const base = SKY_TIME_BASE[(style && style.time) || 'noon'] || SKY_TIME_BASE.noon;
+  const add = SKY_WEATHER_ADD[(style && style.weather) || 'clear'] || SKY_WEATHER_ADD.clear;
+  const palSun = style && style.palette && style.palette.sun;
+  return {
+    turbidity: clampNum(base.turbidity + add.turbidity, 1, 20),
+    rayleigh: clampNum(base.rayleigh + add.rayleigh, 0.1, 4),
+    mieCoefficient: clampNum(base.mieCoefficient + add.mieCoefficient, 0.001, 0.05),
+    mieDirectionalG: base.mieDirectionalG,
+    elevation: base.elevation,
+    azimuth: palSun ? palSun[0] : base.azimuth,
+  };
+}

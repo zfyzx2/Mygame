@@ -1,6 +1,6 @@
-import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } from './scenery.js?v=44';
-import { styleForTrack, styleById } from './styles.js?v=44';
+﻿import * as THREE from 'three';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } from './scenery.js?v=48';
+import { styleForTrack, styleById, skyParamsFor } from './styles.js?v=48';
 
 // 把风格库接入 resolveTheme：style 存在时优先返回其 biome（stage 8 优先级）
 setStyleResolver((id) => {
@@ -810,6 +810,9 @@ export class Track {
     this.styleId = this.style ? this.style.id : '';
     this.theme = this.style ? this.style.biome : resolveTheme(def);
     this.palette = this.style ? this.style.palette : themePalette(this.theme);
+    // 天空大气参数：有风格时交给 three Sky（turbidity/rayleigh/mie + 太阳方位），
+    // 无风格（老自绘存档）保持 null，由 scenery 走原渐变天穹。
+    this.skyParams = this.style ? skyParamsFor(this.style) : null;
     this.scenery = null;    this.env = null;
 
     // 非闭环终点线提前到距末点 openBuffer 米处，给冲线后留出缓冲路面。
