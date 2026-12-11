@@ -44,7 +44,7 @@ let seq = 0;
 const pending = new Map();
 const send = (method, params = {}) => new Promise((resolve, reject) => {
   const id = ++seq;
-  const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时 180s: ' + method)); }, 180000);
+  const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时 300s: ' + method)); }, 300000);
   pending.set(id, {
     resolve: (v) => { clearTimeout(timer); resolve(v); },
     reject: (e) => { clearTimeout(timer); reject(e); },
@@ -89,6 +89,10 @@ try {
     }
   });
   await send('Runtime.enable');
+  await send('Page.enable');
+  // 页面还在解析时发 Runtime.evaluate 可能一直不返回（不是报错，是挂着），
+  // 先给一点落地时间再开始轮询，否则会一路挂到 CDP 超时。
+  await sleep(2000);
 
   // 等主逻辑就绪
   for (let i = 0; i < 80; i++) {

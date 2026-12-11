@@ -51,6 +51,7 @@ const SUITES = [
 
 let failed = 0;
 const rows = [];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --headless=new 的 Edge 会派生一堆子进程，套件脚本 kill 掉父进程时它们常常不在进程组里，
 // 于是留成孤儿。攒到七八个以后，新套件抢不到 GPU/端口就会卡住不返回。
@@ -76,18 +77,20 @@ for (const [name, file, args] of SUITES) {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
-    timeout: 300000,
+    timeout: 420000,
     killSignal: 'SIGKILL',
   });
   const timedOut = r.status === null && r.signal === 'SIGKILL';
   const out = (r.stdout || '') + (r.stderr || '');
   const ok = r.status === 0;
-  if (!ok) {
-    failed++;
-    killStrayTestEdge();
-  }
+  if (!ok) failed++;
+  // 每轮都清一次，而不是只在失败时清：Edge 的子进程常不在进程组里，
+  // 套件退出时只 kill 父进程会留下孤儿，占着内存和 SwiftShader 上下文。
+  // 连续跑到第三四个套件时开始互相拖慢，表现是单次 evaluate 挂着不动。
+  killStrayTestEdge();
+  await sleep(1200);
   const tail = timedOut
-    ? `超时 300s 被终止（疑似测试环境资源竞争，非代码断言失败）`
+    ? `超时 420s 被终止（疑似测试环境资源竞争，非代码断言失败）`
     : out.trim().split('\n').filter(Boolean).slice(-2).join(' | ');
   rows.push({ name, ok, secs: ((Date.now() - t0) / 1000).toFixed(1), tail });
   console.log(`${ok ? '✅' : '❌'} ${name.padEnd(16)} ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${tail.slice(0, 110)}`);
