@@ -1022,6 +1022,12 @@
   .set-row input[type=range] { flex: 1; accent-color: #35e0ff; }
   .set-row input[type=checkbox] { width: 18px; height: 18px; margin-left: auto; accent-color: #35e0ff; cursor: pointer; }
   .set-row b { width: 52px; text-align: right; color: #8fe0ff; font-variant-numeric: tabular-nums; }
+  /* 画质四档：沿用 mini-btn 外观，选中态用主色填充 */
+  .set-row .quality-opts { display: flex; gap: 6px; margin-left: auto; }
+  .set-row .quality-opts .mini-btn { padding: 5px 12px; font-size: 11px; }
+  .set-row .quality-opts .mini-btn.active {
+    background: #35e0ff; border-color: #35e0ff; color: #041418;
+  }
   .set-sub { margin: 16px 0 8px; font-size: 11px; letter-spacing: 2px; color: #7fa3b0; text-align: center; flex: 0 0 auto; }
   .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .key-row {
@@ -1593,6 +1599,16 @@ body:not(.touch-ui) #settings-touch { display: none; }
           <span>主音量</span>
           <input type="range" id="set-volume" min="0" max="100" step="1" value="70" />
           <b id="set-volume-val">70%</b>
+        </div>
+        <div class="set-row">
+          <span>画质</span>
+          <div class="quality-opts" id="set-quality">
+            <button class="mini-btn" type="button" data-quality="auto">自动</button>
+            <button class="mini-btn" type="button" data-quality="high">高</button>
+            <button class="mini-btn" type="button" data-quality="mid">中</button>
+            <button class="mini-btn" type="button" data-quality="low">低</button>
+          </div>
+          <b id="set-quality-val">中</b>
         </div>
         <div class="set-row">
           <span>AI 生成地图数量</span>

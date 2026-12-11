@@ -94,7 +94,8 @@ function attachRealModel(group, id) {
     model.rotation.y = Math.PI / 2;    // 模型车头 +Z → 游戏车头 +X
     model.traverse((o) => {
       if (!o.isMesh) return;
-      o.castShadow = true;
+      // 是否投影由所在车组决定：中/低画质下 AI 车不投影，省一整台车模的阴影渲染
+      o.castShadow = !group.userData.noShadow;
       o.userData.sharedModel = true;   // 几何/材质/贴图由缓存共享，销毁时跳过
     });
     model.name = 'real-model';

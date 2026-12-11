@@ -11,6 +11,7 @@ import { generateTracks } from './generated.js?v=51';
 import { SHOP_ITEMS, aggregateMods } from './shop.js?v=51';
 import { AudioEngine } from './audio.js?v=51';
 import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=51';
+import { detectGpuName, classifyGpu, resolveTier, tierProfile } from './quality.js?v=51';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -133,6 +134,8 @@ const LEGACY_KEYS = ['coins', 'ownedCars', 'ownedItems', 'campaign', 'settings',
 const DEFAULT_SETTINGS = {
   volume: 0.7, genCount: 30, keybinds: null, difficulty: 2,
   aiLevel: 4, aiBoost: 0, driveModes: {},
+  // 画质：auto 时按 GPU 自动定档，high/mid/low 为手动覆盖
+  quality: 'auto',
 };
 const DEFAULT_SAVE = {
   coins: 1000,
@@ -428,7 +431,23 @@ const TOUCH_UI = typeof location !== 'undefined' && new URLSearchParams(location
   || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0
     && (window.innerWidth <= 1180
       || (!!window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
-const MAX_DPR = TOUCH_UI ? 1.5 : 2;
+// ---------------- 画质分级 ----------------
+// 判据是 WebGL 报出来的 GPU 名，不是"开发者这台机器"：独显打开仍是高画质，
+// 核显/移动端自动降档。手动优先级：URL ?quality= > 存档设置 > 自动探测。
+const QUALITY_GPU = detectGpuName();
+const QUALITY_AUTO = classifyGpu(QUALITY_GPU);
+const QUALITY_PREF = (() => {
+  const fromUrl = new URLSearchParams(location.search).get('quality');
+  if (fromUrl === 'high' || fromUrl === 'mid' || fromUrl === 'low') return fromUrl;
+  const fromSave = save.settings.quality;
+  if (fromSave === 'high' || fromSave === 'mid' || fromSave === 'low') return fromSave;
+  return 'auto';
+})();
+let QTIER = resolveTier(QUALITY_PREF, QUALITY_AUTO);
+let QP = tierProfile(QTIER);
+// 其他模块（白烟数量等）直接从全局读，避免把档位参数一层层传下去
+globalThis.__RACE_QUALITY = QP;
+const MAX_DPR = Math.min(TOUCH_UI ? 1.5 : 2, QP.maxDpr);
 if (TOUCH_UI) document.body.classList.add('touch-ui');
 
 const audio = new AudioEngine();
@@ -608,15 +627,27 @@ function syncTouchControls() {
 }
 
 // ---------------- three.js ----------------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
-renderer.setSize(window.innerWidth, window.innerHeight);
+const renderer = new THREE.WebGLRenderer({ antialias: QP.msaa, powerPreference: 'high-performance' });
+// 动态分辨率倍数：掉帧时自动下调，回稳后回升（只动像素，不影响物理与判定）
+let renderScale = 1;
+// 按"像素预算"算倍数，而不是按 DPR 倍数：1080p 下 DPR=2 是 830 万像素，核显吃不下
+function pixelRatioFor(w, h) {
+  const css = Math.max(w * h, 1);
+  const budgetRatio = Math.sqrt(QP.pixelBudget / css);
+  const native = window.devicePixelRatio || 1;
+  return Math.max(0.6, Math.min(native, MAX_DPR, budgetRatio) * renderScale);
+}
+function applyViewport() {
+  renderer.setPixelRatio(pixelRatioFor(window.innerWidth, window.innerHeight));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+applyViewport();
 // ACES 色调映射：统一高光压缩与暗部层次，为后续 PMREM 环境贴图打底
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
-// 实时阴影：软阴影边缘，mapSize 与范围在 sun 上配置
+// 实时阴影：高档软阴影边缘；中/低档换成更便宜的 PCF
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = QP.pcfSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 host.appendChild(renderer.domElement);
 
 // ---------------- 程序化环境贴图（PMREM） ----------------
@@ -704,7 +735,7 @@ scene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.15));
 
 // 实时阴影：只让车、护栏、高架桥投影，树/楼/山不投影（控制 shadow pass 开销）。
 const SUN_OFFSET = new THREE.Vector3(-60, 120, 45); // 太阳相对焦点的固定偏移，方向不变
-const SHADOW_MAP_SIZE = 2048;
+const SHADOW_MAP_SIZE = QP.shadowMap;
 const sun = new THREE.DirectionalLight(0xffffff, 1.25);
 sun.name = 'sun';
 sun.position.copy(SUN_OFFSET);
@@ -712,10 +743,10 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 400;
-sun.shadow.camera.left = -45;
-sun.shadow.camera.right = 45;
-sun.shadow.camera.top = 45;
-sun.shadow.camera.bottom = -45;
+sun.shadow.camera.left = -QP.shadowHalf;
+sun.shadow.camera.right = QP.shadowHalf;
+sun.shadow.camera.top = QP.shadowHalf;
+sun.shadow.camera.bottom = -QP.shadowHalf;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.02;
 scene.add(sun);
@@ -724,7 +755,7 @@ scene.add(sun.target);
 
 // 阴影相机跟随：单人跟玩家，分屏跟两车中点；范围变化超过 4m 才重算投影矩阵。
 // 焦点在光源横/纵平面内按纹素取整，避免 3D 跟车时阴影边缘持续游动。
-let shadowHalf = 45;
+let shadowHalf = QP.shadowHalf;
 const sunDir = SUN_OFFSET.clone().normalize();
 const sunRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize();
 const sunUp = new THREE.Vector3().crossVectors(sunDir, sunRight).normalize();
@@ -732,11 +763,12 @@ function updateSunShadow() {
   if (!player) return;
   let fx = player.x;
   let fz = player.z;
-  let half = 45;
+  let half = QP.shadowHalf;
   if (state.twoPlayer && rival) {
     fx = (player.x + rival.x) / 2;
     fz = (player.z + rival.z) / 2;
-    half = Math.min(80, Math.max(45, Math.hypot(player.x - rival.x, player.z - rival.z) / 2 + 20));
+    // 分屏要同时罩住两车，但范围上限也跟着档位走，避免阴影贴图被摊薄成马赛克
+    half = Math.min(QP.shadowHalf * 1.8, Math.max(QP.shadowHalf, Math.hypot(player.x - rival.x, player.z - rival.z) / 2 + 20));
   }
   if (Math.abs(half - shadowHalf) > 4) {
     shadowHalf = half;
@@ -756,6 +788,41 @@ function updateSunShadow() {
   fz += sunRight.z * dr + sunUp.z * du;
   sun.target.position.set(fx, 0, fz);
   sun.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z);
+}
+
+// 车身投影开关：高档三车都投影，中/低档只留玩家车。
+// 真实车模异步挂载，所以同步写入 userData.noShadow，由 car.js 挂模型时读取。
+function applyCarShadows() {
+  const castFor = (root, on) => {
+    if (!root) return;
+    root.userData.noShadow = !on;
+    root.traverse((obj) => {
+      if (obj.isMesh) obj.castShadow = on && !(obj.material && obj.material.transparent);
+    });
+  };
+  castFor(player && player.mesh, true);
+  castFor(rival && rival.mesh, !!QP.allCarsCastShadow);
+}
+
+// ---------------- 动态分辨率 ----------------
+// 固定参数治不了不同机器：连续掉帧就下调渲染倍数，回稳后再逐步升回。
+// 只改像素数量，不改场景内容，因此物理、判定、AI 全都不受影响。
+const ADAPT = { slow: 0, fast: 0, min: 0.7, max: 1 };
+function adaptResolution(dt) {
+  if (!QP.adaptive || !dt) return;
+  const fps = 1 / dt;
+  if (fps < 52) { ADAPT.fast = 0; ADAPT.slow += 1; }
+  else if (fps > 58) { ADAPT.slow = 0; ADAPT.fast += 1; }
+  else { ADAPT.slow = 0; ADAPT.fast = 0; }
+  if (ADAPT.slow >= 24 && renderScale > ADAPT.min) {
+    renderScale = Math.max(ADAPT.min, renderScale * 0.92);
+    ADAPT.slow = 0;
+    applyViewport();
+  } else if (ADAPT.fast >= 120 && renderScale < ADAPT.max) {
+    renderScale = Math.min(ADAPT.max, renderScale * 1.04);
+    ADAPT.fast = 0;
+    applyViewport();
+  }
 }
 
 const effects = new DriftEffects(scene);
@@ -1026,12 +1093,9 @@ function buildTrack(def) {
   rival = new Car(track, rivalSpec, false,
     state.twoPlayer ? driveModeFor(rivalBase) : 'grip');
   scene.add(player.mesh, rival.mesh);
-  // 真阴影：车身与车轮全部投影；透明件（车底光环等）跳过，避免出现方块影
-  [player.mesh, rival.mesh].forEach((root) => {
-    root.traverse((obj) => {
-      if (obj.isMesh && obj.material && !obj.material.transparent) obj.castShadow = true;
-    });
-  });
+  // 真阴影：高档三车全投影；中/低档只留玩家车，省下整整一两台车模的阴影渲染
+  // 真实车模是异步挂上的，所以把意愿记在 userData.noShadow 上，car.js 挂模型时读取
+  applyCarShadows();
   const aiPace = aiLevel >= 8
     ? 1.0
     : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
@@ -1067,9 +1131,8 @@ function buildTrack(def) {
 
 window.addEventListener('resize', () => resize());
 function resize() {
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  // 窗口拖到不同 DPR 的显示器后 pixelRatio 会变，原版只在启动时设一次，画面会糊
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+  // 统一走 applyViewport：像素预算 + 动态倍数都要重新算
+  applyViewport();
 }
 
 // ---------------- 输入 ----------------
@@ -1798,11 +1861,16 @@ let pvRenderer = null, pvScene = null, pvCam = null, pvMesh = null;
 function ensurePreview() {
   if (!previewBox) return;
   if (!pvRenderer) {
-    pvRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    pvRenderer = new THREE.WebGLRenderer({ antialias: QP.msaa, alpha: true });
     // 车库预览是独立渲染器，色调映射必须单独设置，否则车漆观感与比赛场不一致
     pvRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     pvRenderer.toneMappingExposure = 1.1;
-    pvRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
+    // 车库预览同样按像素预算缩，否则半屏面板 + 高 DPR 会白烧一遍 GPU
+    pvRenderer.setPixelRatio(Math.max(0.75, Math.min(
+      window.devicePixelRatio || 1,
+      MAX_DPR,
+      Math.sqrt(QP.pixelBudget / Math.max((previewBox.clientWidth || 1) * (previewBox.clientHeight || 1), 1))
+    )));
     previewBox.appendChild(pvRenderer.domElement);
     pvScene = new THREE.Scene();
     // 车库预览独立上下文，环境贴图必须单独烘焙一份（同 texture 不能跨上下文共享）
@@ -2549,6 +2617,7 @@ function openSettings() {
   if (ghostEl) ghostEl.checked = ghostEnabled();
   const lineEl = document.getElementById('set-line');
   if (lineEl) lineEl.checked = save.settings.assistLine !== false;
+  if (typeof syncQualityUI === 'function') syncQualityUI();
   renderKeys();
 }
 
@@ -3070,7 +3139,7 @@ const clock = new THREE.Clock();
 // 物理固定步长 1/120s。之前是变步长 + 0.05 钳制：帧率一低物理就变慢，
 // 同一套操作在 30fps 与 144fps 上手感/成绩都不一致。
 const FIXED_DT = 1 / 120;
-const MAX_SUBSTEPS = 12; // 单帧最多补 12 步（1/10 秒），超出则丢弃积压，防止追帧雪崩
+const MAX_SUBSTEPS = QP.maxSubsteps; // 低档少补几步：只影响追帧尖峰，不影响手感
 let physAcc = 0;
 
 function stepPhysics(dt, in1, in2) {
@@ -3323,6 +3392,7 @@ function tick() {
   const realDt = Math.min(clock.getDelta(), 0.25);
   update(realDt);
   updatePerfPanel(realDt);
+  adaptResolution(realDt);
   // 车库/商店/暂停等面板已整屏遮住画面，此时不必重绘 3D（省整帧 GPU）
   if (UI_PHASES.includes(state.phase) || paused) return;
   drawFrame();
@@ -3510,6 +3580,53 @@ document.getElementById('set-gen').addEventListener('input', (e) => {
   document.getElementById('set-gen-val').textContent = e.target.value;
   persist();
 });
+// 画质四档：切档立即生效的部分（像素预算、阴影贴图尺寸、车身投影）当场应用；
+// 抗锯齿与阴影滤波方式在创建渲染器时就定了，刷新后才换，避免切档瞬间整屏闪动。
+function syncQualityUI() {
+  const pref = save.settings.quality || 'auto';
+  const box = document.getElementById('set-quality');
+  if (!box) return;
+  box.querySelectorAll('button[data-quality]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.quality === pref);
+  });
+  const val = document.getElementById('set-quality-val');
+  if (val) val.textContent = QP.label + (pref === 'auto' ? '·自动' : '');
+}
+function setQualityPref(pref) {
+  save.settings.quality = pref;
+  QTIER = resolveTier(pref, QUALITY_AUTO);
+  QP = tierProfile(QTIER);
+  globalThis.__RACE_QUALITY = QP;
+  sun.shadow.mapSize.set(QP.shadowMap, QP.shadowMap);
+  // 贴图尺寸变化后必须释放旧 shadow map，three 才会按新尺寸重建
+  if (sun.shadow.map) {
+    sun.shadow.map.dispose();
+    sun.shadow.map = null;
+  }
+  shadowHalf = QP.shadowHalf;
+  const cam = sun.shadow.camera;
+  cam.left = -shadowHalf;
+  cam.right = shadowHalf;
+  cam.top = shadowHalf;
+  cam.bottom = -shadowHalf;
+  cam.updateProjectionMatrix();
+  renderScale = 1;
+  ADAPT.slow = 0;
+  ADAPT.fast = 0;
+  applyViewport();
+  applyCarShadows();
+  persist();
+  syncQualityUI();
+}
+const qualityBox = document.getElementById('set-quality');
+if (qualityBox) {
+  qualityBox.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-quality]');
+    if (!btn) return;
+    setQualityPref(btn.dataset.quality);
+  });
+}
+syncQualityUI();
 document.getElementById('set-ghost').addEventListener('change', (e) => {
   save.settings.ghost = e.target.checked;
   persist();

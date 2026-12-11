@@ -51,7 +51,9 @@ export class DriftEffects {
     // 白烟
     this.tex = smokeTexture();
     this.pool = [];
-    for (let i = 0; i < 40; i++) {
+    // 每个 Sprite 都是一次独立绘制：高档 40 个，中/低档由画质档位削减
+    const smokeCount = (globalThis.__RACE_QUALITY && globalThis.__RACE_QUALITY.smokePerEmitter) || 40;
+    for (let i = 0; i < smokeCount; i++) {
       const mat = new THREE.SpriteMaterial({
         map: this.tex,
         transparent: true,

@@ -20,7 +20,7 @@ const OUT = process.argv[2] || path.join(ROOT, 'dist', '赛车-单机版.html');
 
 // 依赖拓扑顺序：被依赖者在前
 const ORDER = [
-  'landmarks.js', 'scenery.js', 'styles.js', 'track.js', 'car.js', 'ai.js', 'cars-extra.js', 'cars.js',
+  'quality.js', 'landmarks.js', 'scenery.js', 'styles.js', 'track.js', 'car.js', 'ai.js', 'cars-extra.js', 'cars.js',
   'skid.js', 'editor.js', 'generated.js', 'shop.js', 'audio.js', 'ghost.js', 'main.js',
 ];
 

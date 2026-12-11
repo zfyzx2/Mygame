@@ -175,6 +175,9 @@ export class GhostRecorder {
 function tuneGhostMesh(mesh) {
   mesh.traverse((obj) => {
     if (!obj.isMesh) return;
+    // 幽灵只是半透明轮廓：既不需要投影（省一整台车模的阴影渲染），也不接收阴影
+    obj.castShadow = false;
+    obj.receiveShadow = false;
     const mat = obj.material;
     if (!mat) return;
     // 车模底部的假阴影是黑色半透明圆，幽灵不需要它
@@ -221,7 +224,11 @@ function tuneGhostMesh(mesh) {
 }
 
 export function makeGhostMesh(spec) {
-  const mesh = buildCarModel(spec.color, spec.accent, spec.type, spec.id, spec.variant);
+  // 中/低画质下幽灵车不用真实高模：它只是 16% 透明的轮廓，
+  // 用程序化车身照样能看出走线，却能省掉一整台十万面车模的绘制。
+  const Q = globalThis.__RACE_QUALITY;
+  const useReal = !Q || Q.realGhostModel !== false;
+  const mesh = buildCarModel(spec.color, spec.accent, spec.type, useReal ? spec.id : null, spec.variant);
   return tuneGhostMesh(mesh);
 }
 
