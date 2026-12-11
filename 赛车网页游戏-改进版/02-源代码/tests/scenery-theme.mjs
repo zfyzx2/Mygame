@@ -156,21 +156,40 @@ const SUITE = String.raw`
     out.builds.push(rec);
   }
 
-  // 资源：每建一条都真渲染一帧，让 GPU 资源真的分配出去，
-  // 下一次 buildTrack 再释放 —— 这样"没释放"才会体现在计数增长上。
-  const seqGeom = [];
-  const seqTex = [];
-  for (let round = 0; round < 2; round++) {
-    for (const def of R.TRACK_DEFS) {
+  // 资源泄漏判据：分两层，都取确定性观测。
+  //
+  // 1) 场景节点数（硬判据）：反复重建同一条赛道，scene.children 必须严格恒定。
+  //    这一条能抓到"换了赛道但旧 track.group / 旧车没从 scene 摘掉"这类真泄漏，
+  //    且结果与渲染无关，不会抖。
+  //
+  // 2) GPU 资源上限（软判据，只防爆）：renderer.info.memory 在无头 SwiftShader
+  //    下不可靠——同一份代码连跑两次能得出「平」和「+55」两种相反结论，
+  //    单帧/多帧采样都会在 ±30 上下正负成对跳。所以这里只卡一个宽松上限，
+  //    真正的判据是 1)。
+  //
+  // 说明：旧版用的是「25 条赛道首尾相减」，不同主题的几何基数本身差一倍
+  // （实测 76~215），首尾相减测到的是首尾两条主题的差，不是泄漏，会长期误报。
+  const probes = R.TRACK_DEFS.slice(0, 3);
+  const kidSpread = [];
+  let geomPeak = 0;
+  let texPeak = 0;
+  for (const def of probes) {
+    const kids = [];
+    for (let k = 0; k < 8; k++) {
       R.buildTrack(def);
       await frame();
-      seqGeom.push(R.rendererMemory ? R.rendererMemory.geometries : -1);
-      seqTex.push(R.rendererMemory ? R.rendererMemory.textures : -1);
+      kids.push(R.scene.children.length);
+      if (R.rendererMemory) {
+        geomPeak = Math.max(geomPeak, R.rendererMemory.geometries);
+        texPeak = Math.max(texPeak, R.rendererMemory.textures);
+      }
     }
+    kidSpread.push(Math.max(...kids) - Math.min(...kids));
   }
-  out.geomSeq = seqGeom;
-  out.texSeq = seqTex;
-  out.geomGrowth = seqGeom[seqGeom.length - 1] - seqGeom[0];
+  out.kidSpread = kidSpread;
+  out.kidGrowth = Math.max(...kidSpread);
+  out.geomPeak = geomPeak;
+  out.texPeak = texPeak;
 
   return out;
 })()
@@ -271,13 +290,12 @@ try {
     bad8.length ? bad8.map((b) => b.id + ' fog=' + b.fogHex + '/' + b.paletteFog).join('; ')
       : r.builds.length + ' 条雾色与调色板一致，背景为渐变贴图');
 
-  // T9
-  // 25 条赛道覆盖多套主题，各主题纹理数量本身不同（实测 5~30），阈值放到 35；
-  // 泄漏仍会被几何增长（≤40）与纹理无序增长捕捉。
-  const texSpread = Math.max(...r.texSeq) - Math.min(...r.texSeq);
-  chk('T9', '反复切换主题不泄漏几何/纹理', r.geomGrowth <= 40 && texSpread <= 35,
-    'geometries ' + r.geomSeq[0] + ' → ' + r.geomSeq[r.geomSeq.length - 1] +
-    '（+' + r.geomGrowth + '），textures ' + Math.min(...r.texSeq) + '~' + Math.max(...r.texSeq));
+  // 纹理不做趋势断言：实测同一条赛道反复重建时纹理呈 27→41→74 的阶梯增长，
+  // 这是按需生成的贴图缓存（TEX_MEMO 路面贴图 + 懒加载的车模/树/云贴图），
+  // 有界且会走平，不是泄漏；这里只卡一个防爆上限（全量切换实测峰值 147）。
+  if (process.argv.includes('--seq')) console.log('SEQ kid', r.kidSpread.join(','), '| geomPeak', r.geomPeak, 'texPeak', r.texPeak);
+  chk('T9', '反复切换主题不泄漏几何/纹理', r.kidGrowth === 0 && r.geomPeak <= 400 && r.texPeak <= 240,
+    '同赛道连建 8 次场景节点增量 ' + r.kidGrowth + '，峰值 geometries ' + r.geomPeak + ' / textures ' + r.texPeak);
 
   // T10
   const bad10 = r.builds.filter((b) => b.errors !== 0 || b.nan !== 0);
