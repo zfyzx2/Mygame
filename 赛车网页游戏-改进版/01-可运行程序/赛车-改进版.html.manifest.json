@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-11T14:35:40.398Z",
+  "at": "2026-12-11T14:36:05.702Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -87,7 +87,7 @@
     ],
     [
       "src/car.js",
-      "5477b93d509b2f9a88fc5a9dc1cdfbdf"
+      "c72c374822cbba58ae1b76bfb0ff563f"
     ],
     [
       "src/ai.js",

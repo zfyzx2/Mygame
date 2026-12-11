@@ -158,7 +158,13 @@ function loadRealModel(id) {
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       new GLTFLoader().parse(bytes.buffer, '', (gltf) => resolve(gltf.scene), reject);
-    }));
+    })).catch((err) => {
+      // 失败的结果不能留在缓存里：否则一次失败会把这台车永久钉死在"没有模型"，
+      // 被 LRU 淘汰后重新加载也会直接复用这个失败的 Promise。
+      delete realModelPromises[id];
+      delete modelScripts[id];
+      throw err;
+    });
   }
   return realModelPromises[id].then((scene) => {
     realModelCache[id] = scene;
@@ -171,6 +177,8 @@ function loadRealModel(id) {
 /** 把真实车模挂到程序化车组上，成功后隐藏程序化车身（保留玩家脚下光环） */
 function attachRealModel(group, id) {
   if (!REAL_MODEL_IDS.has(id)) return;
+  // 已经挂过就不再叠加：重试或重复调用时会出现两台车模叠在一起
+  if (group.getObjectByName && group.getObjectByName('real-model')) return;
   loadRealModel(id).then((source) => {
     // 车组已被移除（换车/换赛道）时不再挂载
     if (!group.parent) return;
@@ -190,7 +198,15 @@ function attachRealModel(group, id) {
       if (c !== model && c.name !== 'ground-ring') c.visible = false;
     });
   }).catch(() => {
-    // 模型缺失或解析失败时静默回退到程序化车模，不影响玩法
+    // 加载失败（文件缺失、脚本被拦、或被 LRU 淘汰后重新加载失败）：静默回退。
+    // 程序化车身只在上面挂载成功后才隐藏，所以此时它仍然完整可见；
+    // 万一残留了半截模型节点，这里顺手清掉，避免出现"空车组"。
+    if (!group.getObjectByName) return;
+    const stale = group.getObjectByName('real-model');
+    if (stale) group.remove(stale);
+    group.children.forEach((c) => {
+      if (c.name !== 'ground-ring') c.visible = true;
+    });
   });
 }
 
