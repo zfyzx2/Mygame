@@ -29,6 +29,9 @@ jobs:
         run: |
           mkdir -p _site
           cp "赛车网页游戏-改进版/02-源代码/dist/赛车-单机版.html" _site/index.html
+          mkdir -p _site/speed-canvas
+          cp "speed-canvas/index.html" _site/speed-canvas/index.html
+          cp -r speed-canvas/assets speed-canvas/data _site/speed-canvas/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
