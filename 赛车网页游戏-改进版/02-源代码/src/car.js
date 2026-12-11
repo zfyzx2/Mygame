@@ -12,21 +12,32 @@ const REAL_MODEL_IDS = new Set([
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
 
+/**
+ * 取某台车模的 GLB base64。这是"模型从哪来"的唯一出口，
+ * 上层（loadRealModel / attachRealModel / Car）不关心来源。
+ *
+ * 现在只有一种来源：构建脚本把 vendor/models/<id>.glb 内嵌成 globalThis.__GLB_MODELS[id]。
+ * 后续会在这里加第二种来源——按需插入 <script src="./models/<id>.<hash>.js">，
+ * 该脚本往 globalThis.__RACE_MODELS[id] 写同一段 base64。
+ * 因为出口不变，上面那层调用方一行都不用改。
+ */
+function modelBase64(id) {
+  const inline = globalThis.__GLB_MODELS && globalThis.__GLB_MODELS[id];
+  if (inline) return Promise.resolve(inline);
+  return Promise.reject(new Error('没有可用的 ' + id + '.glb（产物未内嵌，也没有外置模型脚本）'));
+}
+
 function loadRealModel(id) {
   if (realModelCache[id]) return Promise.resolve(realModelCache[id]);
   if (!realModelPromises[id]) {
-    realModelPromises[id] = new Promise((resolve, reject) => {
-      const b64 = globalThis.__GLB_MODELS && globalThis.__GLB_MODELS[id];
-      if (!b64) {
-        reject(new Error('单文件产物未内嵌 ' + id + '.glb'));
-        return;
-      }
-      // GLB 已内嵌成 base64，直接 parse，避免 file:// 下 fetch / CORS 问题
+    realModelPromises[id] = modelBase64(id).then((b64) => new Promise((resolve, reject) => {
+      // 拿到的是 base64，直接喂给 GLTFLoader.parse，
+      // 避开 file:// 下 fetch 被 CORS 拦截的问题（双击打开的离线包走的就是这条路）
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       new GLTFLoader().parse(bytes.buffer, '', (gltf) => resolve(gltf.scene), reject);
-    });
+    }));
   }
   return realModelPromises[id].then((scene) => {
     realModelCache[id] = scene;
