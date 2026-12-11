@@ -12,6 +12,86 @@ const REAL_MODEL_IDS = new Set([
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
 
+// ---------------- 真实车模缓存的上限（LRU） ----------------
+// 一台车模约 3~5MB 原始数据，解析成 three 对象后常驻显存；补到 38 台会把显存吃穿。
+// 超出上限就淘汰最久未用的那台，但必须把四样东西一起删，少一样都会出问题：
+//   realModelCache    → 否则下次拿到已 dispose 的 scene
+//   realModelPromises → 否则复用已完成的 Promise，跳过重新加载
+//   modelScripts      → 否则重新加载时拿到"已执行"的旧 Promise，读不到 base64
+//   __RACE_MODELS[id] → 否则 base64 字符串一直留在 JS 堆里（最容易被漏掉的一项）
+const REAL_MODEL_LIMIT = 8;
+const realModelUsed = {};       // id → 最近一次使用时间戳
+const realModelPins = new Set(); // 不许淘汰的 id：车库预览中的车、比赛中在场的车
+
+/** 设置"不许淘汰"的车模 id（由 main.js 在预览/开赛时维护） */
+export function setModelPins(ids) {
+  realModelPins.clear();
+  (ids || []).forEach((id) => {
+    if (id) realModelPins.add(id);
+  });
+}
+
+/** 调试用：当前车模缓存状态（?debug=1 与测试用它观察淘汰是否生效） */
+export function realModelCacheStats() {
+  return {
+    limit: REAL_MODEL_LIMIT,
+    ids: Object.keys(realModelCache),
+    pinned: Array.from(realModelPins),
+    scripts: Object.keys(modelScripts),
+    base64: Object.keys(globalThis.__RACE_MODELS || {}),
+  };
+}
+
+function touchRealModel(id) {
+  realModelUsed[id] = Date.now();
+}
+
+/** 释放一份车模场景的几何、材质与贴图（材质自带的贴图不会随 dispose 回收，要显式清） */
+function disposeModelScene(scene) {
+  if (!scene) return;
+  const geos = new Set();
+  const mats = new Set();
+  scene.traverse((obj) => {
+    if (obj.geometry) geos.add(obj.geometry);
+    const m = obj.material;
+    if (Array.isArray(m)) m.forEach((x) => mats.add(x));
+    else if (m) mats.add(m);
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((mat) => {
+    for (const key of Object.keys(mat)) {
+      const val = mat[key];
+      if (val && val.isTexture) val.dispose();
+    }
+    mat.dispose();
+  });
+}
+
+function evictRealModel(id) {
+  const scene = realModelCache[id];
+  if (scene) disposeModelScene(scene);
+  delete realModelCache[id];
+  delete realModelPromises[id];
+  delete modelScripts[id];
+  delete realModelUsed[id];
+  if (globalThis.__RACE_MODELS) delete globalThis.__RACE_MODELS[id];
+}
+
+/** 超出上限时按最久未用淘汰；currentId 与 pins 里的车模永远跳过 */
+function evictIfNeeded(currentId) {
+  const ids = Object.keys(realModelCache);
+  let over = ids.length - REAL_MODEL_LIMIT;
+  if (over <= 0) return;
+  const candidates = ids
+    .filter((id) => id !== currentId && !realModelPins.has(id))
+    .sort((a, b) => (realModelUsed[a] || 0) - (realModelUsed[b] || 0));
+  for (const id of candidates) {
+    if (over <= 0) break;
+    evictRealModel(id);
+    over -= 1;
+  }
+}
+
 const modelScripts = {};       // 按 id 缓存"插入 <script>"的 Promise，避免重复插同一个文件
 
 /**
@@ -66,7 +146,10 @@ function modelBase64(id) {
 }
 
 function loadRealModel(id) {
-  if (realModelCache[id]) return Promise.resolve(realModelCache[id]);
+  if (realModelCache[id]) {
+    touchRealModel(id);
+    return Promise.resolve(realModelCache[id]);
+  }
   if (!realModelPromises[id]) {
     realModelPromises[id] = modelBase64(id).then((b64) => new Promise((resolve, reject) => {
       // 拿到的是 base64，直接喂给 GLTFLoader.parse，
@@ -79,6 +162,8 @@ function loadRealModel(id) {
   }
   return realModelPromises[id].then((scene) => {
     realModelCache[id] = scene;
+    touchRealModel(id);
+    evictIfNeeded(id);
     return scene;
   });
 }

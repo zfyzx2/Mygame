@@ -1,6 +1,6 @@
 ﻿﻿import * as THREE from 'three';
 import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=51';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest } from './car.js?v=51';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } from './car.js?v=51';
 import { AIController } from './ai.js?v=51';
 import { CARS, radarSvg } from './cars.js?v=51';
 import { DriftEffects } from './skid.js?v=51';
@@ -804,6 +804,16 @@ function applyCarShadows() {
   castFor(rival && rival.mesh, !!QP.allCarsCastShadow);
 }
 
+// ---------------- 车模缓存（LRU）的在用保护 ----------------
+// 正在车库预览的车、比赛中在场的车都不能被淘汰：它们的网格与缓存共享
+// 几何/材质，一旦被 dispose，画面上就是一台空车甚至整屏报错。
+const raceModelPins = new Set();
+function refreshModelPins() {
+  const ids = Array.from(raceModelPins);
+  if (typeof pvCar !== 'undefined' && pvCar && pvCar.id) ids.push(pvCar.id);
+  setModelPins(ids);
+}
+
 // ---------------- 动态分辨率 ----------------
 // 固定参数治不了不同机器：连续掉帧就下调渲染倍数，回稳后再逐步升回。
 // 只改像素数量，不改场景内容，因此物理、判定、AI 全都不受影响。
@@ -1005,6 +1015,9 @@ function buildTrack(def) {
   // 每换一次赛道/每重开一局都漏一份 GPU 资源。
   if (player) { scene.remove(player.mesh); player.dispose(); }
   if (rival) { scene.remove(rival.mesh); rival.dispose(); }
+  // 比赛结束，在场保护解除，让车模缓存重新可淘汰
+  raceModelPins.clear();
+  refreshModelPins();
 
   def = hardenDef(def);
   track = new Track(def);
@@ -1096,6 +1109,11 @@ function buildTrack(def) {
   // 真阴影：高档三车全投影；中/低档只留玩家车，省下整整一两台车模的阴影渲染
   // 真实车模是异步挂上的，所以把意愿记在 userData.noShadow 上，car.js 挂模型时读取
   applyCarShadows();
+  // 在场车辆（玩家/AI/分屏 P2）不许被车模缓存淘汰；幽灵车复用玩家车模，同一 id 已覆盖
+  raceModelPins.clear();
+  raceModelPins.add(CARS[state.carIndex].id);
+  raceModelPins.add(rivalBase.id);
+  refreshModelPins();
   const aiPace = aiLevel >= 8
     ? 1.0
     : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
@@ -1931,6 +1949,8 @@ function setPreviewCar(car) {
   // 等预览区真的被看见（300ms）或用户动过车辆列表，再换成真实模型。
   const real = pvRealReady || pvUserInteracted;
   buildPreviewMesh(car, real);
+  // 预览中的车模不能进 LRU 淘汰名单
+  refreshModelPins();
   if (!real) {
     pvUpgradeTimer = setTimeout(() => {
       if (!previewBox || !previewBox.offsetParent) return; // 预览区还藏着，保持程序化
@@ -4378,6 +4398,8 @@ if (new URLSearchParams(location.search).has('debug')) {
     setPreviewCar: (car) => setPreviewCar(car),
     get rendererInfo() { return renderer.info.render; },
     get rendererMemory() { return renderer.info.memory; },
+    // 车模缓存（LRU）状态：观察淘汰是否生效，以及哪些 id 被在用保护
+    modelCacheStats: () => realModelCacheStats(),
     get previewMemory() { return pvRenderer ? pvRenderer.info.memory : null; },
     drawMinimap: () => drawMinimap(),
     // ---- 场景主题：测试与截图工具读取 ----

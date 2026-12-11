@@ -1889,7 +1889,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=0cfb45a9db7022cef1d65e52ec440787 at=2026-12-11T14:34:41.133Z -->
+<!-- BUILD src-hash=6103d616d14e36ae730c33c6bf0c514e at=2026-12-11T14:35:40.398Z -->
 <script>
 (function(){
 'use strict';
@@ -68851,6 +68851,86 @@ const REAL_MODEL_IDS = new Set([
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
 
+// ---------------- 真实车模缓存的上限（LRU） ----------------
+// 一台车模约 3~5MB 原始数据，解析成 three 对象后常驻显存；补到 38 台会把显存吃穿。
+// 超出上限就淘汰最久未用的那台，但必须把四样东西一起删，少一样都会出问题：
+//   realModelCache    → 否则下次拿到已 dispose 的 scene
+//   realModelPromises → 否则复用已完成的 Promise，跳过重新加载
+//   modelScripts      → 否则重新加载时拿到"已执行"的旧 Promise，读不到 base64
+//   __RACE_MODELS[id] → 否则 base64 字符串一直留在 JS 堆里（最容易被漏掉的一项）
+const REAL_MODEL_LIMIT = 8;
+const realModelUsed = {};       // id → 最近一次使用时间戳
+const realModelPins = new Set(); // 不许淘汰的 id：车库预览中的车、比赛中在场的车
+
+/** 设置"不许淘汰"的车模 id（由 main.js 在预览/开赛时维护） */
+function setModelPins(ids) {
+  realModelPins.clear();
+  (ids || []).forEach((id) => {
+    if (id) realModelPins.add(id);
+  });
+}
+
+/** 调试用：当前车模缓存状态（?debug=1 与测试用它观察淘汰是否生效） */
+function realModelCacheStats() {
+  return {
+    limit: REAL_MODEL_LIMIT,
+    ids: Object.keys(realModelCache),
+    pinned: Array.from(realModelPins),
+    scripts: Object.keys(modelScripts),
+    base64: Object.keys(globalThis.__RACE_MODELS || {}),
+  };
+}
+
+function touchRealModel(id) {
+  realModelUsed[id] = Date.now();
+}
+
+/** 释放一份车模场景的几何、材质与贴图（材质自带的贴图不会随 dispose 回收，要显式清） */
+function disposeModelScene(scene) {
+  if (!scene) return;
+  const geos = new Set();
+  const mats = new Set();
+  scene.traverse((obj) => {
+    if (obj.geometry) geos.add(obj.geometry);
+    const m = obj.material;
+    if (Array.isArray(m)) m.forEach((x) => mats.add(x));
+    else if (m) mats.add(m);
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((mat) => {
+    for (const key of Object.keys(mat)) {
+      const val = mat[key];
+      if (val && val.isTexture) val.dispose();
+    }
+    mat.dispose();
+  });
+}
+
+function evictRealModel(id) {
+  const scene = realModelCache[id];
+  if (scene) disposeModelScene(scene);
+  delete realModelCache[id];
+  delete realModelPromises[id];
+  delete modelScripts[id];
+  delete realModelUsed[id];
+  if (globalThis.__RACE_MODELS) delete globalThis.__RACE_MODELS[id];
+}
+
+/** 超出上限时按最久未用淘汰；currentId 与 pins 里的车模永远跳过 */
+function evictIfNeeded(currentId) {
+  const ids = Object.keys(realModelCache);
+  let over = ids.length - REAL_MODEL_LIMIT;
+  if (over <= 0) return;
+  const candidates = ids
+    .filter((id) => id !== currentId && !realModelPins.has(id))
+    .sort((a, b) => (realModelUsed[a] || 0) - (realModelUsed[b] || 0));
+  for (const id of candidates) {
+    if (over <= 0) break;
+    evictRealModel(id);
+    over -= 1;
+  }
+}
+
 const modelScripts = {};       // 按 id 缓存"插入 <script>"的 Promise，避免重复插同一个文件
 
 /**
@@ -68905,7 +68985,10 @@ function modelBase64(id) {
 }
 
 function loadRealModel(id) {
-  if (realModelCache[id]) return Promise.resolve(realModelCache[id]);
+  if (realModelCache[id]) {
+    touchRealModel(id);
+    return Promise.resolve(realModelCache[id]);
+  }
   if (!realModelPromises[id]) {
     realModelPromises[id] = modelBase64(id).then((b64) => new Promise((resolve, reject) => {
       // 拿到的是 base64，直接喂给 GLTFLoader.parse，
@@ -68918,6 +69001,8 @@ function loadRealModel(id) {
   }
   return realModelPromises[id].then((scene) => {
     realModelCache[id] = scene;
+    touchRealModel(id);
+    evictIfNeeded(id);
     return scene;
   });
 }
@@ -71997,7 +72082,7 @@ function buildCarModel(color, accent, type, id, variant, realModel = false) {
   return Car.prototype._build.call(ctx, color, accent, false, type);
 }
 
-return { CAR_SPEC, CAR_TYPES, silhouetteSvg, Car, loadModelForTest, buildCarModel };
+return { setModelPins, realModelCacheStats, CAR_SPEC, CAR_TYPES, silhouetteSvg, Car, loadModelForTest, buildCarModel };
 })();
 
 __mods['ai'] = (function(){
@@ -74031,7 +74116,7 @@ return { GHOST_HZ, GHOST_SAMPLE_INTERVAL, ghostKeyForDef, getGhostRecord, saveGh
 __mods['main'] = (function(){
 var THREE = __req('three');
 var { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } = __req('track');
-var { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest } = __req('car');
+var { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } = __req('car');
 var { AIController } = __req('ai');
 var { CARS, radarSvg } = __req('cars');
 var { DriftEffects } = __req('skid');
@@ -74835,6 +74920,16 @@ function applyCarShadows() {
   castFor(rival && rival.mesh, !!QP.allCarsCastShadow);
 }
 
+// ---------------- 车模缓存（LRU）的在用保护 ----------------
+// 正在车库预览的车、比赛中在场的车都不能被淘汰：它们的网格与缓存共享
+// 几何/材质，一旦被 dispose，画面上就是一台空车甚至整屏报错。
+const raceModelPins = new Set();
+function refreshModelPins() {
+  const ids = Array.from(raceModelPins);
+  if (typeof pvCar !== 'undefined' && pvCar && pvCar.id) ids.push(pvCar.id);
+  setModelPins(ids);
+}
+
 // ---------------- 动态分辨率 ----------------
 // 固定参数治不了不同机器：连续掉帧就下调渲染倍数，回稳后再逐步升回。
 // 只改像素数量，不改场景内容，因此物理、判定、AI 全都不受影响。
@@ -75036,6 +75131,9 @@ function buildTrack(def) {
   // 每换一次赛道/每重开一局都漏一份 GPU 资源。
   if (player) { scene.remove(player.mesh); player.dispose(); }
   if (rival) { scene.remove(rival.mesh); rival.dispose(); }
+  // 比赛结束，在场保护解除，让车模缓存重新可淘汰
+  raceModelPins.clear();
+  refreshModelPins();
 
   def = hardenDef(def);
   track = new Track(def);
@@ -75127,6 +75225,11 @@ function buildTrack(def) {
   // 真阴影：高档三车全投影；中/低档只留玩家车，省下整整一两台车模的阴影渲染
   // 真实车模是异步挂上的，所以把意愿记在 userData.noShadow 上，car.js 挂模型时读取
   applyCarShadows();
+  // 在场车辆（玩家/AI/分屏 P2）不许被车模缓存淘汰；幽灵车复用玩家车模，同一 id 已覆盖
+  raceModelPins.clear();
+  raceModelPins.add(CARS[state.carIndex].id);
+  raceModelPins.add(rivalBase.id);
+  refreshModelPins();
   const aiPace = aiLevel >= 8
     ? 1.0
     : ({ 1: 0.72, 2: 0.80, 3: 0.88, 4: 0.94, 5: 0.97, 6: 0.99, 7: 1.0 }[aiLevel] || 0.94);
@@ -75962,6 +76065,8 @@ function setPreviewCar(car) {
   // 等预览区真的被看见（300ms）或用户动过车辆列表，再换成真实模型。
   const real = pvRealReady || pvUserInteracted;
   buildPreviewMesh(car, real);
+  // 预览中的车模不能进 LRU 淘汰名单
+  refreshModelPins();
   if (!real) {
     pvUpgradeTimer = setTimeout(() => {
       if (!previewBox || !previewBox.offsetParent) return; // 预览区还藏着，保持程序化
@@ -78409,6 +78514,8 @@ if (new URLSearchParams(location.search).has('debug')) {
     setPreviewCar: (car) => setPreviewCar(car),
     get rendererInfo() { return renderer.info.render; },
     get rendererMemory() { return renderer.info.memory; },
+    // 车模缓存（LRU）状态：观察淘汰是否生效，以及哪些 id 被在用保护
+    modelCacheStats: () => realModelCacheStats(),
     get previewMemory() { return pvRenderer ? pvRenderer.info.memory : null; },
     drawMinimap: () => drawMinimap(),
     // ---- 场景主题：测试与截图工具读取 ----
