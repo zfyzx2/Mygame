@@ -697,7 +697,11 @@
     flex-direction: column; margin-top: auto; gap: 10px;
   }
   .editor-side .editor-actions button { width: 100%; }
-  .editor-style { margin: 6px 0 10px; }
+  .editor-style {
+    margin: 6px 0 10px; max-height: 46vh; overflow-y: auto; padding-right: 2px;
+    scrollbar-width: thin; scrollbar-color: rgba(53, 224, 255, 0.4) transparent;
+  }
+  .editor-side .es-grid { max-height: none; overflow: visible; }
   .es-title {
     display: flex; justify-content: space-between; align-items: center;
     font-size: 12px; color: #8fb3c0; margin-bottom: 6px;
@@ -718,6 +722,21 @@
   .es-item:hover { border-color: rgba(53, 224, 255, 0.5); }
   .es-item.on { border-color: #35e0ff; box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.35); }
   .es-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .es-sub { margin-top: 8px; }
+  .es-row { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; }
+  .es-row > b {
+    flex: none; width: 28px; font-size: 11px; font-weight: 500;
+    color: #6f95a3; line-height: 22px;
+  }
+  .es-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .es-chip {
+    padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(120, 200, 220, 0.16);
+    background: rgba(8, 18, 22, 0.62); color: #c8dde4;
+    font-family: inherit; font-size: 11px; line-height: 16px; cursor: pointer;
+  }
+  .es-chip:hover { border-color: rgba(53, 224, 255, 0.5); }
+  .es-chip.on { border-color: #35e0ff; color: #eafcff; box-shadow: inset 0 0 0 1px rgba(53, 224, 255, 0.35); }
   #editor-canvas {
     display: block;
     /* width/height 均 auto + max 双约束：按内在 1000:640 比例等比缩放，
@@ -1799,7 +1818,11 @@ body:not(.touch-ui) #settings-touch { display: none; }
               <label><input type="checkbox" id="ed-closed" checked /> 闭环赛道</label>
             </div>
             <div class="editor-style">
-              <div class="es-title"><span>赛道风格</span><span id="ed-style-name">默认</span></div>
+              <div class="es-title"><span>场景搭配</span><span id="ed-style-name">默认</span></div>
+              <div class="es-row"><b>主题</b><div class="es-chips" id="ed-look-theme"></div></div>
+              <div class="es-row"><b>环境</b><div class="es-chips" id="ed-look-env"></div></div>
+              <div class="es-row"><b>地标</b><div class="es-chips" id="ed-look-landmark"></div></div>
+              <div class="es-title es-sub"><span>预设风格</span></div>
               <div class="es-grid" id="ed-style-grid"></div>
             </div>
             <div class="panel-actions editor-actions">
@@ -1857,6 +1880,6 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<script type="module" src="./src/main.js?v=55"></script>
+<script type="module" src="./src/main.js?v=56"></script>
 </body>
 </html>

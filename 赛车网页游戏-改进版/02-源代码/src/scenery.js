@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Sky } from '../vendor/Sky.js';
+import { buildLandmark } from './landmarks.js';
 
 /**
  * 赛道场景主题化
@@ -230,7 +231,8 @@ export function setStyleResolver(fn) { styleBiomeResolver = fn; }
 
 export function resolveTheme(def) {
   if (!def) return 'park';
-  // 优先级：style > theme > ID_THEME > 名称关键词 > park（无 style 的老存档行为不变）
+  // 优先级：自由搭配 look > style > theme > ID_THEME > 名称关键词 > park（无 look/style 的老存档行为不变）
+  if (def.look && PALETTES[def.look.theme]) return def.look.theme;
   if (def.style && typeof styleBiomeResolver === 'function') {
     const biome = styleBiomeResolver(def.style);
     if (biome && PALETTES[biome]) return biome;
@@ -1945,6 +1947,19 @@ export function buildScenery(track, key) {
   } catch (e) {
     ctx.errors++;
     if (typeof console !== 'undefined') console.warn('[scenery] ' + theme + ' 构建失败', e);
+  }
+
+  // 自由搭配的远景地标：独立放在场景外围，不参与净距/道具审计
+  const look = track && track.look;
+  if (look && look.landmark) {
+    const lm = buildLandmark(look.landmark, {
+      pal: ctx.pal,
+      cx: ctx.ext.cx,
+      cz: ctx.ext.cz,
+      radius: ctx.ext.radius,
+      seed: ctx.seed,
+    });
+    if (lm) group.add(lm);
   }
 
   const statics = ctx.batch.toMesh('scen-static');

@@ -1,6 +1,6 @@
 ﻿import * as THREE from 'three';
-import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } from './scenery.js?v=48';
-import { styleForTrack, styleById, skyParamsFor } from './styles.js?v=48';
+import { resolveTheme, themePalette, themeGroundTexture, sceneExtent, buildScenery, applyThemeEnvironment, setStyleResolver } from './scenery.js?v=49';
+import { styleForTrack, styleById, skyParamsFor } from './styles.js?v=49';
 
 // 把风格库接入 resolveTheme：style 存在时优先返回其 biome（stage 8 优先级）
 setStyleResolver((id) => {
@@ -806,6 +806,8 @@ export class Track {
     // 场景主题：必须在 halfWidth 最终确定之后解析——宽弯加宽会改宽度，
     // 场景摆放要按最终路幅留净距。
     // 风格优先：显式 def.style（换风格/编辑器）→ 稳定哈希；自绘且未选风格时回退旧主题解析。
+    // 自由搭配（主题/环境/地标）：存在时优先于预设风格
+    this.look = def && def.look && def.look.theme ? def.look : null;
     this.style = styleForTrack(def);
     this.styleId = this.style ? this.style.id : '';
     this.theme = this.style ? this.style.biome : resolveTheme(def);

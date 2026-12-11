@@ -1,16 +1,16 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=50';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=50';
-import { AIController } from './ai.js?v=50';
-import { CARS, radarSvg } from './cars.js?v=50';
-import { DriftEffects } from './skid.js?v=50';
-import { resolveTheme } from './scenery.js?v=50';
-import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES } from './styles.js?v=50';
-import { TrackEditor } from './editor.js?v=50';
-import { generateTracks } from './generated.js?v=50';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=50';
-import { AudioEngine } from './audio.js?v=50';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=50';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=51';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=51';
+import { AIController } from './ai.js?v=51';
+import { CARS, radarSvg } from './cars.js?v=51';
+import { DriftEffects } from './skid.js?v=51';
+import { resolveTheme } from './scenery.js?v=51';
+import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES, styleById, LOOK_THEMES, LOOK_ENVS, LOOK_LANDMARKS, composeLook } from './styles.js?v=51';
+import { TrackEditor } from './editor.js?v=51';
+import { generateTracks } from './generated.js?v=51';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=51';
+import { AudioEngine } from './audio.js?v=51';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=51';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -2348,14 +2348,80 @@ function buildStyleGrid() {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         editorStyleId = st.id;
+        clearLookChips();
         grid.querySelectorAll('.es-item.on').forEach((el) => el.classList.remove('on'));
         btn.classList.add('on');
-        const label = document.getElementById('ed-style-name');
-        if (label) label.textContent = st.name;
+        updateLookLabel();
       });
       wrap.appendChild(btn);
     }
     grid.appendChild(wrap);
+  }
+}
+
+// ---------------- 编辑器：主题 / 环境 / 地标 自由搭配 ----------------
+// 三组各选一个；主题 + 环境必选，地标可空。与 54 条预设风格互斥。
+let editorLook = { theme: '', env: '', landmark: '' };
+let lookPickersBuilt = false;
+
+function pickedEnv() {
+  const hit = LOOK_ENVS.find((e) => e.id === editorLook.env);
+  if (hit) return hit;
+  // 只选了主题时，环境回退到正午晴，避免整组搭配被静默丢弃
+  return editorLook.theme ? LOOK_ENVS.find((e) => e.id === 'noon-clear') : null;
+}
+
+function updateLookLabel() {
+  const label = document.getElementById('ed-style-name');
+  if (!label) return;
+  const env = pickedEnv();
+  if (editorLook.theme && env) {
+    const st = composeLook({
+      theme: editorLook.theme, time: env.time, weather: env.weather,
+      env: env.id, landmark: editorLook.landmark,
+    });
+    label.textContent = st ? st.name : '自定义搭配';
+    return;
+  }
+  const preset = editorStyleId ? styleById(editorStyleId) : null;
+  label.textContent = preset ? preset.name : '默认';
+}
+
+function clearLookChips() {
+  editorLook = { theme: '', env: '', landmark: '' };
+  document.querySelectorAll('.es-chips .es-chip.on').forEach((el) => el.classList.remove('on'));
+}
+
+function buildLookPickers() {
+  if (lookPickersBuilt) return;
+  lookPickersBuilt = true;
+  const rows = [
+    ['ed-look-theme', LOOK_THEMES, 'theme'],
+    ['ed-look-env', LOOK_ENVS, 'env'],
+    ['ed-look-landmark', LOOK_LANDMARKS, 'landmark'],
+  ];
+  for (const [hostId, items, field] of rows) {
+    const host = document.getElementById(hostId);
+    if (!host) continue;
+    for (const it of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'es-chip';
+      btn.dataset.id = it.id;
+      btn.textContent = it.name;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const same = editorLook[field] === it.id;
+        editorLook[field] = same ? '' : it.id;
+        host.querySelectorAll('.es-chip.on').forEach((el) => el.classList.remove('on'));
+        if (!same) btn.classList.add('on');
+        // 自由搭配与预设风格互斥
+        editorStyleId = null;
+        document.querySelectorAll('#ed-style-grid .es-item.on').forEach((el) => el.classList.remove('on'));
+        updateLookLabel();
+      });
+      host.appendChild(btn);
+    }
   }
 }
 
@@ -2374,6 +2440,8 @@ function openEditor() {
   syncAiBoostRows();
   syncEditorOpts();
   buildStyleGrid();
+  buildLookPickers();
+  updateLookLabel();
   editor.open();
 }
 
@@ -2392,8 +2460,20 @@ function finishEditor() {
   if (edBoost && optBoost) optBoost.value = edBoost.value;
   const def = editor.finish();
   if (!def) return;
-  // 选中的风格写入自绘赛道 def，随整份数据存入 save.myTracks
-  if (editorStyleId) def.style = editorStyleId;
+  // 自由搭配优先：主题必选，环境未选时回退正午晴；地标可空
+  const lookEnv = pickedEnv();
+  if (editorLook.theme && lookEnv) {
+    def.look = {
+      theme: editorLook.theme,
+      time: lookEnv.time,
+      weather: lookEnv.weather,
+      landmark: editorLook.landmark || '',
+    };
+    delete def.style;
+  } else if (editorStyleId) {
+    // 选中的风格写入自绘赛道 def，随整份数据存入 save.myTracks
+    def.style = editorStyleId;
+  }
   editor.close();
   // 自绘赛道完成后自动进入「我的地图」，刷新/换图都不会丢
   collectTrack(def, 'custom');

@@ -273,6 +273,170 @@ export function styleById(id) {
   return STYLE_BY_ID.get(id) || null;
 }
 
+// ---------------- 自由搭配：主题 × 环境 × 地标 ----------------
+// 主题 = 地貌/城市（对应 scenery.js 的 8 个 builder）
+// 环境 = 时段 + 天气（决定天空、雾与整体明暗）
+// 地标 = 远景低模地标（landmarks.js 落地）
+export const LOOK_THEMES = [
+  { id: 'shanghai', name: '城市街道' },
+  { id: 'alpine', name: '高山雪岭' },
+  { id: 'desert', name: '沙漠戈壁' },
+  { id: 'harbor', name: '港湾码头' },
+  { id: 'canyon', name: '峡谷红岩' },
+  { id: 'stadium', name: '体育场' },
+  { id: 'ridge', name: '山脊林道' },
+  { id: 'park', name: '草原公园' },
+];
+
+export const LOOK_ENVS = [
+  { id: 'dawn-clear', name: '晨光', time: 'dawn', weather: 'clear' },
+  { id: 'dawn-fog', name: '晨雾', time: 'dawn', weather: 'fog' },
+  { id: 'noon-clear', name: '正午', time: 'noon', weather: 'clear' },
+  { id: 'noon-cloudy', name: '多云', time: 'noon', weather: 'cloudy' },
+  { id: 'noon-rain', name: '雨天', time: 'noon', weather: 'rain' },
+  { id: 'noon-snow', name: '雪天', time: 'noon', weather: 'snow' },
+  { id: 'noon-sand', name: '沙尘', time: 'noon', weather: 'sand' },
+  { id: 'dusk-clear', name: '黄昏', time: 'dusk', weather: 'clear' },
+  { id: 'dusk-cloudy', name: '暮云', time: 'dusk', weather: 'cloudy' },
+  { id: 'dusk-storm', name: '雷暴', time: 'dusk', weather: 'storm' },
+  { id: 'night-clear', name: '夜晚', time: 'night', weather: 'clear' },
+  { id: 'night-rain', name: '雨夜', time: 'night', weather: 'rain' },
+  { id: 'night-fog', name: '夜雾', time: 'night', weather: 'fog' },
+  { id: 'night-snow', name: '雪夜', time: 'night', weather: 'snow' },
+];
+
+export const LOOK_LANDMARKS = [
+  { id: '', name: '无地标' },
+  { id: 'wall', name: '长城' },
+  { id: 'pyramid', name: '金字塔' },
+  { id: 'tower', name: '铁塔' },
+  { id: 'fuji', name: '雪峰' },
+  { id: 'statue', name: '自由女神' },
+  { id: 'taj', name: '穹顶宫殿' },
+];
+
+const LOOK_THEME_BY_ID = new Map(LOOK_THEMES.map((t) => [t.id, t]));
+const LOOK_ENV_BY_ID = new Map(LOOK_ENVS.map((e) => [e.id, e]));
+const LOOK_LANDMARK_BY_ID = new Map(LOOK_LANDMARKS.map((l) => [l.id, l]));
+
+// 时段基调：只给天空目标色与明暗系数，地貌自身色相保留
+const LOOK_TIME = {
+  dawn: { skyTop: '#3c5c80', skyHorizon: '#e8d5c4', skyBottom: '#f2e8dc', mix: 0.5, light: 0.86, sun: [95, 8], sunColor: '#ffd6ae' },
+  noon: { skyTop: '#2f6ea6', skyHorizon: '#d3e4ee', skyBottom: '#e8f1f5', mix: 0.25, light: 1, sun: [140, 58], sunColor: '#fff6e2' },
+  dusk: { skyTop: '#4a3a60', skyHorizon: '#f0a878', skyBottom: '#f6c8a0', mix: 0.6, light: 0.74, sun: [250, 5], sunColor: '#ffb070' },
+  night: { skyTop: '#0b1526', skyHorizon: '#1e2d44', skyBottom: '#283850', mix: 0.82, light: 0.36, sun: [210, 18], sunColor: '#93aacb' },
+};
+
+// 天气：云量、明暗系数、雾浓度，以及雪/沙的额外着色
+const LOOK_WEATHER = {
+  clear: { cloud: 0.3, k: 1, fog: 0 },
+  cloudy: { cloud: 0.8, k: 0.95, fog: 0.22 },
+  rain: { cloud: 0.96, k: 0.82, fog: 0.38 },
+  snow: { cloud: 0.9, k: 1.04, fog: 0.4, white: 0.24 },
+  fog: { cloud: 0.55, k: 0.93, fog: 0.62 },
+  sand: { cloud: 0.62, k: 0.98, fog: 0.5, tint: '#d2ab74', tintT: 0.28 },
+  storm: { cloud: 1, k: 0.68, fog: 0.46 },
+};
+
+// 按时段/天气统一压暗的调色板键（天空与雾单独处理）
+const SHADE_KEYS = [
+  'ground', 'groundAlt', 'rock', 'rockDark', 'rockLight', 'foliage', 'foliageDark',
+  'structure', 'structureDark', 'concrete', 'water', 'sand', 'accent',
+  'kerbA', 'kerbB', 'wallA', 'wallB',
+];
+
+function hexRgb(hex) {
+  let h = String(hex || '#000000').replace('#', '');
+  if (h.length === 3) h = h.replace(/(.)/g, '$1$1');
+  const n = parseInt(h, 16) || 0;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function rgbHex(r, g, b) {
+  const c = (v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0');
+  return '#' + c(r) + c(g) + c(b);
+}
+
+function shadeHex(hex, k) {
+  const [r, g, b] = hexRgb(hex);
+  return rgbHex(r * k, g * k, b * k);
+}
+
+function mixHex(a, b, t) {
+  const A = hexRgb(a);
+  const B = hexRgb(b);
+  const w = Math.min(1, Math.max(0, t));
+  return rgbHex(A[0] + (B[0] - A[0]) * w, A[1] + (B[1] - A[1]) * w, A[2] + (B[2] - A[2]) * w);
+}
+
+function composePalette(biome, time, weather) {
+  const base = PALETTES[biome] || PALETTES.park;
+  const t = LOOK_TIME[time] || LOOK_TIME.noon;
+  const w = LOOK_WEATHER[weather] || LOOK_WEATHER.clear;
+  const p = Object.assign({}, base);
+  // 天空：地貌原色向时段目标色混合，保留地貌色相
+  p.skyTop = mixHex(base.skyTop, t.skyTop, t.mix);
+  p.skyHorizon = mixHex(base.skyHorizon, t.skyHorizon, t.mix);
+  p.skyBottom = mixHex(base.skyBottom, t.skyBottom, t.mix);
+  // 地面与结构：时段明暗 × 天气明暗
+  const k = t.light * w.k;
+  for (const key of SHADE_KEYS) {
+    if (typeof p[key] === 'string') p[key] = shadeHex(p[key], k);
+  }
+  p.snow = mixHex(base.snow || '#f3f7fa', '#ffffff', 0.3);
+  // 雪：地面与岩体提亮；沙尘：整体偏向沙色
+  if (w.white) {
+    p.ground = mixHex(p.ground, '#f2f7fa', w.white);
+    p.groundAlt = mixHex(p.groundAlt, '#e8f0f5', w.white);
+    p.rock = mixHex(p.rock, '#f2f7fa', w.white);
+    p.rockLight = mixHex(p.rockLight, '#ffffff', w.white);
+  }
+  if (w.tint) {
+    p.ground = mixHex(p.ground, w.tint, w.tintT);
+    p.groundAlt = mixHex(p.groundAlt, w.tint, w.tintT);
+    p.rock = mixHex(p.rock, w.tint, w.tintT);
+  }
+  // 雾：先向地平线靠拢，天气越糟越糊
+  p.fog = mixHex(base.fog, p.skyHorizon, 0.35);
+  p.fog = mixHex(p.fog, p.skyHorizon, w.fog);
+  if (w.tint) p.fog = mixHex(p.fog, w.tint, w.tintT * 0.7);
+  p.cloud = w.cloud;
+  p.sun = t.sun;
+  p.sunColor = t.sunColor;
+  return p;
+}
+
+/**
+ * 由 { theme, time, weather, landmark } 组合出一条运行时风格（结构同 STYLES 条目）。
+ * 任意字段非法时回退到安全默认值；没有 theme 时返回 null（由调用方走预设/自动风格）。
+ */
+export function composeLook(look) {
+  if (!look || !look.theme) return null;
+  const themeInfo = LOOK_THEME_BY_ID.get(look.theme);
+  if (!themeInfo) return null;
+  const time = LOOK_TIME[look.time] ? look.time : 'noon';
+  const weather = LOOK_WEATHER[look.weather] ? look.weather : 'clear';
+  const envInfo = LOOK_ENV_BY_ID.get(look.env) || null;
+  const envName = envInfo ? envInfo.name : {
+    dawn: '黎明', noon: '正午', dusk: '黄昏', night: '夜晚',
+  }[time] + ({
+    clear: '晴', cloudy: '阴', rain: '雨', snow: '雪', fog: '雾', sand: '沙尘', storm: '雷暴',
+  }[weather] || '');
+  const lm = LOOK_LANDMARK_BY_ID.has(look.landmark) ? look.landmark : '';
+  const lmName = lm ? LOOK_LANDMARK_BY_ID.get(lm).name : '';
+  return {
+    id: `look|${themeInfo.id}|${time}|${weather}|${lm}`,
+    name: `${themeInfo.name} · ${envName}${lmName ? ' · ' + lmName : ''}`,
+    biome: themeInfo.id,
+    time,
+    weather,
+    decor: lm ? [lm] : [],
+    landmark: lm,
+    look: true,
+    palette: composePalette(themeInfo.id, time, weather),
+  };
+}
+
 // ---------------- 赛道 → 风格的确定性映射 ----------------
 // 禁止 Math.random：同一赛道每次进入必须拿到同一套风格。
 function hash32(str) {
@@ -300,9 +464,13 @@ export function stableTrackKey(def) {
   return 'name|' + String(def.name || '') + '|' + String(def.subtitle || '');
 }
 
-/** 解析赛道风格：显式 def.style 优先，其余按稳定 key 哈希。自绘且未选风格时返回 null。 */
+/** 解析赛道风格：自由搭配 look 优先，其次显式 def.style，其余按稳定 key 哈希。 */
 export function styleForTrack(def) {
   if (!def) return null;
+  if (def.look) {
+    const composed = composeLook(def.look);
+    if (composed) return composed;
+  }
   if (def.style) {
     const hit = STYLE_BY_ID.get(def.style);
     if (hit) return hit;
