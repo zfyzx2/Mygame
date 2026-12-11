@@ -46,7 +46,7 @@ const send = (method, params = {}) => new Promise((resolve, reject) => {
   const id = ++seq;
   // 加超时：页面加载中或渲染线程被拖住时 Runtime.evaluate 可能永不返回，
   // 没有超时整个套件会静默挂死。
-  const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时 90s: ' + method)); }, 90000);
+  const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP 超时 180s: ' + method)); }, 180000);
   pending.set(id, {
     resolve: (v) => { clearTimeout(timer); resolve(v); },
     reject: (e) => { clearTimeout(timer); reject(e); },

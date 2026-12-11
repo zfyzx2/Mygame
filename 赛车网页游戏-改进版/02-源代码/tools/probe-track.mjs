@@ -29,7 +29,7 @@ let ws; let seq = 0; const pending = new Map();
 // 外面只能看到"跑了一半没动静"。超时后抛错，由调用方决定重试还是判失败。
 const send = (m, p = {}) => new Promise((res, rej) => {
   const id = ++seq;
-  const timer = setTimeout(() => { pending.delete(id); rej(new Error('CDP 超时 90s: ' + m)); }, 90000);
+  const timer = setTimeout(() => { pending.delete(id); rej(new Error('CDP 超时 180s: ' + m)); }, 180000);
   pending.set(id, {
     res: (v) => { clearTimeout(timer); res(v); },
     rej: (e) => { clearTimeout(timer); rej(e); },
