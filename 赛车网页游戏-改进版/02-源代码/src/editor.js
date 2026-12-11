@@ -43,6 +43,27 @@ function segDist(a, b, c, d) {
   return Math.hypot(px - qx, py - qy);
 }
 
+/**
+ * 自交 / 贴太近检测：任意两条非相邻中心线段间距小于 MIN_GAP_PX 即判为无效。
+ *
+ * 路面、路肩、围墙、护栏都是「中心线沿法线平移 ±半宽」放样出来的，
+ * 一旦两段中心线间距小于路宽（实际渲染 23m）加两侧围墙，条带就会互相插进去：
+ * 三角形翻转 + 共面深度相等 + 阴影采样错乱，屏幕上就是一块黑条。
+ * 这里在生成赛道前直接拦掉，避免画出这种地图。
+ */
+function tooClose(points, closed) {
+  const loop = closed ? points.concat([points[0]]) : points;
+  const segs = loop.length - 1;
+  for (let i = 0; i < segs; i++) {
+    for (let j = i + 2; j < segs; j++) {
+      // 闭环里首段与末段原本就相邻，不算自交
+      if (closed && i === 0 && j === segs - 1) continue;
+      if (segDist(loop[i], loop[i + 1], loop[j], loop[j + 1]) < MIN_GAP_PX) return true;
+    }
+  }
+  return false;
+}
+
 export class TrackEditor {
   constructor({ overlay, canvas, status, onDone, onCancel }) {
     this.overlay = overlay;
@@ -362,6 +383,12 @@ export class TrackEditor {
     if (!closed) {
       const last = this.points[this.points.length - 1];
       samples.push({ x: last.x, y: last.y });
+    }
+
+    // 自交 / 贴太近校验：放样后的路面会重叠，渲染出黑条，直接拒绝生成
+    if (tooClose(samples, closed)) {
+      this._setStatus('赛道有贴太近或自交的路段，请把两段路拉开（约 30m 以上）或把弯画大一点', true);
+      return null;
     }
 
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
