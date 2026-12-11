@@ -69,7 +69,9 @@ function disposeModelScene(scene) {
 
 function evictRealModel(id) {
   const scene = realModelCache[id];
-  if (scene) disposeModelScene(scene);
+  // 释放放到下一轮事件循环：一台车的几十张纹理在软件渲染下同步删除会卡住主线程，
+  // 淘汰动作又正好发生在加载完成之后，同步做会把本次加载拖成一次明显卡顿。
+  if (scene) setTimeout(() => disposeModelScene(scene), 0);
   delete realModelCache[id];
   delete realModelPromises[id];
   delete modelScripts[id];
@@ -2158,7 +2160,8 @@ export function silhouetteSvg(type, color) {
 }
 
 export class Car {
-  constructor(track, spec, isPlayer = false, driveMode = 'drift') {
+  // realModel=false 用于首屏占位车：只造程序化车身，开局时再按真实开赛重建
+  constructor(track, spec, isPlayer = false, driveMode = 'drift', realModel = true) {
     this.track = track;
     this.spec = spec;
     this.isPlayer = isPlayer;
@@ -2245,7 +2248,7 @@ export class Car {
     this.collisionLock = 0;
 
     this.frontWheels = [];
-    this._realModel = true;   // 实际比赛车辆允许挂真实车模
+    this._realModel = realModel !== false; // 首屏占位车传 false，开赛时按正常路径重建
     this.mesh = this._build(spec.color, spec.accent, isPlayer, spec.type);
   }
 

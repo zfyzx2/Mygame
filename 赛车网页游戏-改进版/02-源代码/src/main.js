@@ -1006,7 +1006,9 @@ function followCamera3D(cam, st, car, dt, snap = false) {
   cam.lookAt(cam3Look);
 }
 
-function buildTrack(def) {
+// opts.deferModel：首屏占位用，先不挂真实车模（开赛路径一律不传，保持正常挂载）
+function buildTrack(def, opts) {
+  const deferModel = !!(opts && opts.deferModel);
   if (track) {
     scene.remove(track.group);
     track.dispose();
@@ -1075,7 +1077,7 @@ function buildTrack(def) {
     : Math.max(0, Math.min(3, Math.round(Number(state.difficulty) || 2) - 4));
 
   const rivalBase = CARS[rivalIndex];
-  player = new Car(track, playerSpec, true, driveModeFor(CARS[state.carIndex]));
+  player = new Car(track, playerSpec, true, driveModeFor(CARS[state.carIndex]), !deferModel);
   // 7+ 极限只提升 AI 对手车辆，不修改物理常量，也不影响玩家车。
   // 抓地 / 加速各 +50% 是实测甜点：再高会频繁蹭墙，反而更慢。
   let rivalSpec = state.twoPlayer ? applyMods(rivalBase) : rivalBase;
@@ -1104,7 +1106,7 @@ function buildTrack(def) {
   // AI 统一用抓地跑法：它本来就不会按手刹起漂，切到抓地后还能靠刹车充电、
   // 在直道释放电量，不再让氮气条永远空着。
   rival = new Car(track, rivalSpec, false,
-    state.twoPlayer ? driveModeFor(rivalBase) : 'grip');
+    state.twoPlayer ? driveModeFor(rivalBase) : 'grip', !deferModel);
   scene.add(player.mesh, rival.mesh);
   // 真阴影：高档三车全投影；中/低档只留玩家车，省下整整一两台车模的阴影渲染
   // 真实车模是异步挂上的，所以把意愿记在 userData.noShadow 上，car.js 挂模型时读取
@@ -2015,8 +2017,9 @@ function renderDuo() {
 
 function selectCar(i, silent) {
   state.carIndex = i;
-  // 用户主动点车，说明已经进入车库区，可以立刻上真实模型
-  pvUserInteracted = true;
+  // 只有用户主动点车才算交互。初始化时调的是 selectCar(0, true)，
+  // 那种静默调用不能放开模型请求，否则首屏一打开就会拉走一台 3MB 车模。
+  if (!silent) pvUserInteracted = true;
   Array.from(carListEl.children).forEach((el, idx) => {
     el.classList.toggle('active', idx === i);
   });
@@ -4365,7 +4368,8 @@ buildCarList();
 selectCar(0, true);
 setMode(false);
 buildTrackList();
-buildTrack(TRACK_DEFS[0]);
+// 首屏只造程序化占位车，不拉任何车模；真正开赛时 buildTrack 会重建并挂真实模型
+buildTrack(TRACK_DEFS[0], { deferModel: true });
 showGarage();
 updateCoins();
 
@@ -4385,6 +4389,10 @@ tick();
 // 调试出口（仅 ?debug=1 时挂载）：用于外部自动化驱动游戏并读取真实物理状态。
 // 正常情况下不存在这个对象，不影响玩家。
 if (new URLSearchParams(location.search).has('debug')) {
+  // 未捕获异常收集：E3 验收要求"全程无异常"，只在这个开关下收集
+  window.__raceErrors = [];
+  window.addEventListener('error', (e) => window.__raceErrors.push(String(e.message || e.error)));
+  window.addEventListener('unhandledrejection', (e) => window.__raceErrors.push(String(e.reason)));
   window.__race = {
     get state() { return state; },
     get player() { return player; },
@@ -4416,6 +4424,8 @@ if (new URLSearchParams(location.search).has('debug')) {
     // 车模缓存（LRU）状态：观察淘汰是否生效，以及哪些 id 被在用保护
     modelCacheStats: () => realModelCacheStats(),
     get previewMemory() { return pvRenderer ? pvRenderer.info.memory : null; },
+    // 车库预览自成一套渲染场景，验收脚本要在这里看真实车模是否挂上
+    get previewScene() { return pvScene; },
     drawMinimap: () => drawMinimap(),
     // ---- 场景主题：测试与截图工具读取 ----
     get scene() { return scene; },

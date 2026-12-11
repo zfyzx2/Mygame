@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-11T14:37:35.153Z",
+  "at": "2026-12-11T15:14:53.769Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -87,7 +87,7 @@
     ],
     [
       "src/car.js",
-      "1339331129eda0f7169aa319470f3bb4"
+      "bfd7496a09004e38f97848b255e0db17"
     ],
     [
       "src/ai.js",
@@ -127,7 +127,7 @@
     ],
     [
       "src/main.js",
-      "f3a5d0b5c20802e48a023e9a44f0d431"
+      "cfe110b0cd2619925a1f030d47bd347e"
     ],
     [
       "vendor/models/bolide.glb",
