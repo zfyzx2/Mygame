@@ -130,35 +130,52 @@ function build() {
     );
   }
 
-  // 内嵌车模：单文件离线可用的前提是把 GLB 转成 base64 放进产物。
-  // 约定：vendor/models/<id>.glb → 产物里的 __GLB_MODELS[<id>]。
-  // 接新车型只需放文件 + 在 src/car.js 的 REAL_MODEL_IDS 里加 id，这里自动收录。
+  // 车模：不再把 base64 内嵌进 HTML，改为每台生成一个普通脚本 dist/models/<id>.<hash8>.js。
+  // 原因两条：
+  //   1) file:// 双击打开时 fetch / import 都被 CORS 拦死，只有 <script src> 能读本地文件；
+  //   2) 内嵌的话 38 台会把 HTML 顶到 130MB+，首屏要解析这坨东西。
+  // 文件名带内容 hash：模型一改文件名就变，浏览器缓存自然失效，不需要用户 Ctrl+F5。
+  // 页面侧约定：globalThis.__MODEL_FILES 是 id → 文件名，globalThis.__RACE_MODELS 是 id → base64。
   let modelCode = '';
   const modelsDir = path.join(ROOT, 'vendor', 'models');
+  const modelsOutDir = path.join(path.dirname(OUT), 'models');
   const glbFiles = fs.existsSync(modelsDir)
     ? fs.readdirSync(modelsDir)
       .filter((f) => /\.glb$/i.test(f) && fs.statSync(path.join(modelsDir, f)).isFile())
       .sort()
     : [];
   if (!glbFiles.length) {
-    console.warn('vendor/models/ 下没有 .glb：单文件产物将只含程序化车模');
+    console.warn('vendor/models/ 下没有 .glb：产物将只含程序化车模');
   } else {
-    const entries = [];
+    fs.mkdirSync(modelsOutDir, { recursive: true });
+    // 清掉旧的模型脚本：hash 变了以后旧文件没人引用，留着只会让 dist 越滚越大
+    for (const old of fs.readdirSync(modelsOutDir)) {
+      if (/\.js$/i.test(old)) fs.unlinkSync(path.join(modelsOutDir, old));
+    }
+    const fileMap = {};
     let totalBytes = 0;
     for (const file of glbFiles) {
       const id = file.replace(/\.glb$/i, '');
       const bin = fs.readFileSync(path.join(modelsDir, file));
       totalBytes += bin.length;
-      hashes.push(['vendor/models/' + file, crypto.createHash('md5').update(bin).digest('hex')]);
-      entries.push(`  ${JSON.stringify(id)}: '${bin.toString('base64')}',`);
-      console.log(`内嵌车模 ${file}  ${(bin.length / 1024 / 1024).toFixed(2)} MB`);
+      const md5 = crypto.createHash('md5').update(bin).digest('hex');
+      hashes.push(['vendor/models/' + file, md5]);
+      const name = `${id}.${md5.slice(0, 8)}.js`;
+      const body = 'globalThis.__RACE_MODELS=globalThis.__RACE_MODELS||{};'
+        + `globalThis.__RACE_MODELS[${JSON.stringify(id)}]=${JSON.stringify(bin.toString('base64'))};`;
+      fs.writeFileSync(path.join(modelsOutDir, name), body, 'utf8');
+      fileMap[id] = name;
+      console.log(`外置车模 ${file}  ${(bin.length / 1024 / 1024).toFixed(2)} MB  →  models/${name}`);
     }
-    modelCode = `globalThis.__GLB_MODELS = {\n${entries.join('\n')}\n};\n`;
+    fs.writeFileSync(
+      path.join(modelsOutDir, 'manifest.json'),
+      JSON.stringify({ base: './models/', files: fileMap }, null, 2)
+    );
+    // 内联一份进 HTML：file:// 下 fetch 读不到 manifest.json，只能靠内联
+    modelCode = `globalThis.__MODEL_BASE = './models/';\n`
+      + `globalThis.__MODEL_FILES = ${JSON.stringify(fileMap)};\n`;
     const totalMb = totalBytes / 1048576;
-    console.log(`车模共 ${glbFiles.length} 台，合计 ${totalMb.toFixed(2)} MB`);
-    if (totalMb > 40) {
-      console.warn(`车模总体积 ${totalMb.toFixed(1)} MB 已超过 40 MB，单文件产物体积会明显膨胀`);
-    }
+    console.log(`车模共 ${glbFiles.length} 台，合计 ${totalMb.toFixed(2)} MB（已外置到 models/）`);
   }
 
   const bundle = `(function(){\n'use strict';\nvar __mods = {};\nfunction __req(id){ return __mods[id]; }\n\n`

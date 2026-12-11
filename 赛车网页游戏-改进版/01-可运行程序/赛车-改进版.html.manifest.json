@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-11T00:33:17.423Z",
+  "at": "2026-12-11T12:32:16.870Z",
   "files": [
     [
       "vendor/three.module.js",
@@ -7,79 +7,83 @@
     ],
     [
       "vendor/BufferGeometryUtils.js",
-      "d4e4a34e9cfc633dba1f3e4014d953cc"
+      "1aaf5c8a8800123e91c08fa5006565ad"
     ],
     [
       "vendor/GLTFLoader.js",
-      "daebfd5eed44a5f904dd41e709ace1ac"
+      "258c25c33dd44bc160ff44de5a83175a"
     ],
     [
       "vendor/RoomEnvironment.js",
-      "eb00ae4cfca0aecc4bb404b027f42fa1"
+      "e57b62e21fbf2345ae5fb1b8346daadb"
     ],
     [
       "vendor/Sky.js",
-      "762cb6b75939204aabacdb8c76ed3a4b"
+      "117b9c16c69a6228310e7573867bcab9"
     ],
     [
       "vendor/RoundedBoxGeometry.js",
-      "d87af0a2a21935478c7dc22d48319f12"
+      "83914a4cab5937d0b73b99679adaf5f0"
     ],
     [
       "vendor/Pass.js",
-      "501fbfa9d9fd6dfc58773d0d99c1ca20"
+      "6f2b34678659c01aeb462660f9f6df85"
     ],
     [
       "vendor/CopyShader.js",
-      "6088e45f7638804f9f7039ab358d8424"
+      "e21629b4f0512cbf025d60c5aa9f21c1"
     ],
     [
       "vendor/LuminosityHighPassShader.js",
-      "b25edcdaf9e680671f9116e4b94d8a8a"
+      "5bc261c464dcd7ad70c8f8c6123566be"
     ],
     [
       "vendor/OutputShader.js",
-      "2f682ffc077172f1e4889a8b32e4c642"
+      "39e384d0b9697a10681398ae970d3706"
     ],
     [
       "vendor/ShaderPass.js",
-      "6fe0881508495479097ac2a49b867879"
+      "64dea30a4d92c102c09f81e618a3d1aa"
     ],
     [
       "vendor/MaskPass.js",
-      "10b721db9f8e218a2d4a282b41528b64"
+      "fab1b64d546bfad8ad7edaf9e8537c87"
     ],
     [
       "vendor/RenderPass.js",
-      "9d881eb7b3518486504a350ac109cdaa"
+      "b9c86d40d5108607a2f980164a42f225"
     ],
     [
       "vendor/UnrealBloomPass.js",
-      "75be0944b71a800b07cf120ebc836e0d"
+      "d6a41a848bd7910be7c700712fe4317f"
     ],
     [
       "vendor/OutputPass.js",
-      "a0f508162607a738fa1b208470b0dd5f"
+      "a904daea91c50fbe87793d53fc5e109b"
     ],
     [
       "vendor/EffectComposer.js",
-      "bf73efadb1094335bee4e837c29dde20"
+      "89b390cb85417ef9621950a2c0a0c364"
+    ],
+    [
+      "src/landmarks.js",
+      "66333f06dfcbc31da98f44e40734b709"
     ],
     [
       "src/scenery.js",
-      "81e4226b83ba83048a6717c0041d9bc7"
+      "c9469b9c544a8b15b1fa262eb98cee24"
     ],
     [
       "src/styles.js",
-      "982cc2113f931b01a95e9b25ec6a1c76"
+      "5abc963388c040f15b5a4888cc3008cb"
     ],
     [
       "src/track.js",
-      "1b73bf76a65678c3a2363a0672c388a7"
+      "9a0585759a25a93d01668f40cc1ec583"
     ],
     [
       "src/car.js",
-      "ce85313f6fd682caec1d7797f0b7db1d"
+      "00219623dbe9213c2aaac48ec947d090"
     ],
     [
       "src/ai.js",
@@ -99,7 +103,7 @@
     ],
     [
       "src/editor.js",
-      "98b1b8a2664d1943a4982af199c8007e"
+      "e6645f116b7dd4928c079895c40fbba9"
     ],
     [
       "src/generated.js",
@@ -119,7 +123,7 @@
     ],
     [
       "src/main.js",
-      "811e234df9f7472c7f15b132bb275259"
+      "d06b5845ba807e566ae1116fc37828ec"
     ],
     [
       "vendor/models/bolide.glb",

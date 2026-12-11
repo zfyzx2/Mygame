@@ -1,6 +1,6 @@
 ﻿﻿import * as THREE from 'three';
 import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=51';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg } from './car.js?v=51';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest } from './car.js?v=51';
 import { AIController } from './ai.js?v=51';
 import { CARS, radarSvg } from './cars.js?v=51';
 import { DriftEffects } from './skid.js?v=51';
@@ -4226,6 +4226,8 @@ if (new URLSearchParams(location.search).has('debug')) {
     buildCarModel,
     CAR_TYPES,
     silhouetteSvg,
+    // 车模外置链路的验收钩子：走玩家同一条加载路径，供 tools/check-models.mjs 检查
+    loadModelForTest,
     // 阶段二测试用：预览资源回收与真实渲染开销
     setPreviewCar: (car) => setPreviewCar(car),
     get rendererInfo() { return renderer.info.render; },

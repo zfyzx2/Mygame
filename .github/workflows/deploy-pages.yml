@@ -29,6 +29,10 @@ jobs:
         run: |
           mkdir -p _site
           cp "赛车网页游戏-改进版/02-源代码/dist/赛车-单机版.html" _site/index.html
+          # 车模已外置：页面按 ./models/<id>.<hash>.js 取，必须同域一起发布。
+          # 不依赖任何第三方 CDN——国内访问 jsDelivr / raw.githubusercontent 的 SSL 会被重置，
+          # 押在上面等于线上直接退化成盒子车。
+          cp -r "赛车网页游戏-改进版/02-源代码/dist/models" _site/models
           mkdir -p _site/speed-canvas
           cp "speed-canvas/index.html" _site/speed-canvas/index.html
           cp -r speed-canvas/assets speed-canvas/data _site/speed-canvas/

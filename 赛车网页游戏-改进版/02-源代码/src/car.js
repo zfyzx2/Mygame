@@ -12,19 +12,57 @@ const REAL_MODEL_IDS = new Set([
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
 
+const modelScripts = {};       // 按 id 缓存"插入 <script>"的 Promise，避免重复插同一个文件
+
+/**
+ * 按需插入 <script src="./models/<id>.<hash8>.js">，等它把 base64 写进 __RACE_MODELS。
+ *
+ * 为什么必须用 <script src> 而不是 fetch / import：
+ * 离线包是双击打开的 file:// 页面，fetch 和动态 import 都会被 CORS 拦死，
+ * 只有普通脚本标签能读本地文件。这是整条加载链路的地基，绕不过去。
+ *
+ * 文件名带内容 hash（构建脚本生成，记录在 __MODEL_FILES 里），
+ * 所以模型一更新文件名就变，浏览器不会拿旧缓存，也不需要用户强制刷新。
+ */
+function loadModelScript(id) {
+  if (modelScripts[id]) return modelScripts[id];
+  const files = globalThis.__MODEL_FILES || {};
+  const base = globalThis.__MODEL_BASE || './models/';
+  const name = files[id];
+  if (!name) {
+    return Promise.reject(new Error('没有 ' + id + ' 的模型文件记录（该车型未接入，或产物没生成 models/）'));
+  }
+  modelScripts[id] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = base + name;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error('模型脚本加载失败: ' + s.src));
+    document.head.appendChild(s);
+  });
+  return modelScripts[id];
+}
+
 /**
  * 取某台车模的 GLB base64。这是"模型从哪来"的唯一出口，
  * 上层（loadRealModel / attachRealModel / Car）不关心来源。
  *
- * 现在只有一种来源：构建脚本把 vendor/models/<id>.glb 内嵌成 globalThis.__GLB_MODELS[id]。
- * 后续会在这里加第二种来源——按需插入 <script src="./models/<id>.<hash>.js">，
- * 该脚本往 globalThis.__RACE_MODELS[id] 写同一段 base64。
- * 因为出口不变，上面那层调用方一行都不用改。
+ * 三种来源按优先级：
+ *   1) __GLB_MODELS：旧版单文件产物内嵌的 base64（向后兼容，新构建不再产生）
+ *   2) __RACE_MODELS：外置模型脚本已经加载过，直接命中
+ *   3) 两者都没有 → 插入对应的 <script src> 再取
+ * 全部失败时抛错，上层静默回退到程序化车模，不影响玩法。
  */
 function modelBase64(id) {
   const inline = globalThis.__GLB_MODELS && globalThis.__GLB_MODELS[id];
   if (inline) return Promise.resolve(inline);
-  return Promise.reject(new Error('没有可用的 ' + id + '.glb（产物未内嵌，也没有外置模型脚本）'));
+  const loaded = globalThis.__RACE_MODELS && globalThis.__RACE_MODELS[id];
+  if (loaded) return Promise.resolve(loaded);
+  return loadModelScript(id).then(() => {
+    const b64 = globalThis.__RACE_MODELS && globalThis.__RACE_MODELS[id];
+    if (!b64) throw new Error('模型脚本执行了但没写入 ' + id + ' 的 base64');
+    return b64;
+  });
 }
 
 function loadRealModel(id) {
@@ -3095,6 +3133,25 @@ export class Car {
 }
 
 /** 车库 3D 预览专用：仅构建外观模型（复用 Car._build，不含物理状态） */
+/**
+ * 调试用：把某台车模按真实链路加载一遍，返回加载情况。
+ * 为什么不直接让测试插 <script>：那样测的是测试自己的代码，
+ * 测不出页面加载器有没有问题。这里走的就是玩家点开这台车时走的那条路。
+ */
+export function loadModelForTest(ids) {
+  const list = Array.isArray(ids) ? ids : [ids];
+  const before = document.querySelectorAll('script[src*="/models/"]').length;
+  return Promise.all(list.map((id) => loadRealModel(id).then(
+    () => ({ id, ok: true }),
+    (e) => ({ id, ok: false, err: String(e && e.message || e) })
+  ))).then((res) => ({
+    scripts: document.querySelectorAll('script[src*="/models/"]').length - before,
+    loaded: res.filter((r) => r.ok).length,
+    ids: res.filter((r) => r.ok).map((r) => r.id),
+    failed: res.filter((r) => !r.ok).map((r) => r.id + ': ' + r.err),
+  }));
+}
+
 export function buildCarModel(color, accent, type, id, variant, realModel = false) {
   const ctx = { frontWheels: [], spec: { id: id || '', variant: variant || 0 }, _realModel: realModel };
   return Car.prototype._build.call(ctx, color, accent, false, type);
