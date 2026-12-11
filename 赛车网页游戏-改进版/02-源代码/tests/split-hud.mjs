@@ -28,7 +28,18 @@ const proc = spawn(EDGE, ['--headless=new', '--enable-unsafe-swiftshader', '--us
   '--window-size=1280,800', TARGET], { stdio: 'ignore' });
 
 let ws; let seq = 0; const pending = new Map();
-const send = (m, p = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method: m, params: p })); });
+// 每条 CDP 调用都必须有超时。页面还在加载、或渲染线程被 SwiftShader 拖住时，
+// Runtime.evaluate 可能永远不返回；没有超时，整个套件就会静默挂死，
+// 外面只能看到"跑了一半没动静"。超时后抛错，由调用方决定重试还是判失败。
+const send = (m, p = {}) => new Promise((res, rej) => {
+  const id = ++seq;
+  const timer = setTimeout(() => { pending.delete(id); rej(new Error('CDP 超时 90s: ' + m)); }, 90000);
+  pending.set(id, {
+    res: (v) => { clearTimeout(timer); res(v); },
+    rej: (e) => { clearTimeout(timer); rej(e); },
+  });
+  ws.send(JSON.stringify({ id, method: m, params: p }));
+});
 const ev = async (expr) => {
   const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

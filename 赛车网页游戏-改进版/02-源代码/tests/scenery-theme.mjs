@@ -45,7 +45,13 @@ const proc = spawn(EDGE, ['--headless=new', '--enable-unsafe-swiftshader', '--us
 let ws; let seq = 0; const pending = new Map();
 const send = (m, p = {}) => new Promise((res, rej) => {
   const id = ++seq;
-  pending.set(id, { res, rej });
+  // 加超时：页面加载中或渲染线程被拖住时 Runtime.evaluate 可能永不返回，
+  // 没有超时整个套件会静默挂死。
+  const timer = setTimeout(() => { pending.delete(id); rej(new Error('CDP 超时 90s: ' + m)); }, 90000);
+  pending.set(id, {
+    res: (v) => { clearTimeout(timer); res(v); },
+    rej: (e) => { clearTimeout(timer); rej(e); },
+  });
   ws.send(JSON.stringify({ id, method: m, params: p }));
 });
 const ev = async (expr) => {
@@ -217,8 +223,14 @@ try {
     }
   });
   await send('Runtime.enable');
-  await sleep(3500);
-  if (!(await ev('!!window.__race'))) { console.log('!! 调试接口未挂载'); process.exit(1); }
+  // 等页面把调试接口挂上来。原先固定 sleep 3500ms 只判断一次，
+  // 模型改外置后冷启动要拉十几个脚本，容易赶不上；改成轮询，最多等 30s。
+  let __ready = false;
+  for (let __i = 0; __i < 100 && !__ready; __i++) {
+    await sleep(300);
+    try { __ready = await ev('!!window.__race'); } catch {}
+  }
+  if (!__ready) { console.log('!! 调试接口未挂载'); process.exit(1); }
 
   const r = await ev(SUITE);
   const rows = [];

@@ -30,7 +30,18 @@ const proc = spawn(EDGE, ['--headless=new', '--enable-unsafe-swiftshader', '--us
   { stdio: 'ignore' });
 
 let ws; let seq = 0; const pending = new Map();
-const send = (m, p = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method: m, params: p })); });
+// 每条 CDP 调用都必须有超时。页面还在加载、或渲染线程被 SwiftShader 拖住时，
+// Runtime.evaluate 可能永远不返回；没有超时，整个套件就会静默挂死，
+// 外面只能看到"跑了一半没动静"。超时后抛错，由调用方决定重试还是判失败。
+const send = (m, p = {}) => new Promise((res, rej) => {
+  const id = ++seq;
+  const timer = setTimeout(() => { pending.delete(id); rej(new Error('CDP 超时 90s: ' + m)); }, 90000);
+  pending.set(id, {
+    res: (v) => { clearTimeout(timer); res(v); },
+    rej: (e) => { clearTimeout(timer); rej(e); },
+  });
+  ws.send(JSON.stringify({ id, method: m, params: p }));
+});
 const ev = async (expr) => {
   const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
@@ -121,8 +132,14 @@ try {
     if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
   });
   await send('Runtime.enable');
-  await sleep(3500);
-  if (!(await ev('!!window.__race'))) { console.log('!! 调试接口未挂载'); process.exit(1); }
+  // 等页面把调试接口挂上来。原先固定 sleep 3500ms 只判断一次，
+  // 模型改外置后冷启动要拉十几个脚本，容易赶不上；改成轮询，最多等 30s。
+  let __ready = false;
+  for (let __i = 0; __i < 100 && !__ready; __i++) {
+    await sleep(300);
+    try { __ready = await ev('!!window.__race'); } catch {}
+  }
+  if (!__ready) { console.log('!! 调试接口未挂载'); process.exit(1); }
 
   const res = await ev(`${SUITE}(${ROUNDS})`);
   console.log('赛道                 路面  极限  总步数   最大偏离  超路面帧   投影跳变  判定');
