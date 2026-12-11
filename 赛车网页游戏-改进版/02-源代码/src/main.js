@@ -1857,6 +1857,11 @@ function buildCarList() {
 // ---------------- 车库 3D 车模预览 ----------------
 const previewBox = document.getElementById('car-preview');
 let pvRenderer = null, pvScene = null, pvCam = null, pvMesh = null;
+// 真实车模延迟升级状态：首屏不加载模型，见 setPreviewCar
+let pvCar = null;            // 当前预览车型
+let pvRealReady = false;     // 本次会话是否已放开真实模型
+let pvUpgradeTimer = 0;      // 300ms 可见性升级计时器
+let pvUserInteracted = false; // 用户是否动过车辆列表（点车/分配车）
 
 function ensurePreview() {
   if (!previewBox) return;
@@ -1892,26 +1897,47 @@ function ensurePreview() {
   }
 }
 
+// 预览车模的释放：真实车模资源来自全局缓存、多实例共享，跳过 sharedModel；
+// 程序化车身每次新建，必须在这里释放，否则每选一次车漏一整套几何/材质。
+function disposePreviewMesh() {
+  if (!pvMesh || !pvScene) return;
+  const geos = new Set();
+  const mats = new Set();
+  pvMesh.traverse((obj) => {
+    if (obj.userData.sharedModel) return;
+    if (obj.geometry) geos.add(obj.geometry);
+    if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+    else if (obj.material) mats.add(obj.material);
+  });
+  geos.forEach((g) => g.dispose());
+  mats.forEach((m) => m.dispose());
+  pvScene.remove(pvMesh);
+  pvMesh = null;
+}
+
+function buildPreviewMesh(car, real) {
+  disposePreviewMesh();
+  pvMesh = buildCarModel(car.color, car.accent, car.type, car.id, car.variant, real);
+  pvScene.add(pvMesh);
+  if (real) pvRealReady = true;
+}
+
 function setPreviewCar(car) {
   ensurePreview();
   if (!pvScene) return;
-  if (pvMesh) {
-    // 预览车模同样要释放，否则每选一次车就漏一整套车模几何/材质
-    const geos = new Set();
-    const mats = new Set();
-    pvMesh.traverse((obj) => {
-      // 真实车模资源来自全局缓存，多个实例共享，不能在这里释放
-      if (obj.userData.sharedModel) return;
-      if (obj.geometry) geos.add(obj.geometry);
-      if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
-      else if (obj.material) mats.add(obj.material);
-    });
-    geos.forEach((g) => g.dispose());
-    mats.forEach((m) => m.dispose());
-    pvScene.remove(pvMesh);
+  pvCar = car;
+  clearTimeout(pvUpgradeTimer);
+  // 首页一打开就拉一台 3MB 车模没必要：先用程序化车身，
+  // 等预览区真的被看见（300ms）或用户动过车辆列表，再换成真实模型。
+  const real = pvRealReady || pvUserInteracted;
+  buildPreviewMesh(car, real);
+  if (!real) {
+    pvUpgradeTimer = setTimeout(() => {
+      if (!previewBox || !previewBox.offsetParent) return; // 预览区还藏着，保持程序化
+      if (!pvCar || pvCar.id !== car.id) return;           // 期间又换车了，交给新的那一次
+      buildPreviewMesh(car, true);
+    }, 300);
   }
-  pvMesh = buildCarModel(car.color, car.accent, car.type, car.id, car.variant, true);
-  pvScene.add(pvMesh);
 }
 
 (function previewLoop() {
@@ -1954,6 +1980,8 @@ function renderDuo() {
 
 function selectCar(i, silent) {
   state.carIndex = i;
+  // 用户主动点车，说明已经进入车库区，可以立刻上真实模型
+  pvUserInteracted = true;
   Array.from(carListEl.children).forEach((el, idx) => {
     el.classList.toggle('active', idx === i);
   });
@@ -1987,6 +2015,7 @@ function assignCar(i) {
     selectCar(i);
     return;
   }
+  pvUserInteracted = true;
   if (state.activeSlot === 0) {
     if (state.carIndex2 === i) state.carIndex2 = state.carIndex;
     state.carIndex = i;
