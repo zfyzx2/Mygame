@@ -1889,7 +1889,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=6ef90276b82eadb08b4939819d4524f8 at=2026-12-11T16:18:55.196Z -->
+<!-- BUILD src-hash=cee1bbb50377e627ea2bfdcb2ea704fc at=2026-12-12T08:26:44.419Z -->
 <script>
 (function(){
 'use strict';
@@ -1897,7 +1897,7 @@ var __mods = {};
 function __req(id){ return __mods[id]; }
 
 globalThis.__MODEL_BASE = './models/';
-globalThis.__MODEL_FILES = {"bolide":"bolide.6d42fe76.js","essenza":"essenza.5cb6cfdc.js","fxxk":"fxxk.79bc5502.js","gt3rs":"gt3rs.d0fcf185.js","huayrarevo":"huayrarevo.ec34eba0.js","jesko":"jesko.e1ca92bc.js","jeskoabsolut":"jeskoabsolut.ebb67976.js","laferrari":"laferrari.f3f5178a.js","sf90xx":"sf90xx.bb6719d0.js","u9x":"u9x.7dccf6cc.js","valkyrie":"valkyrie.f14c1b3c.js"};
+globalThis.__MODEL_FILES = {"bolide":"bolide.6d42fe76.js","chiron":"chiron.7fe88d23.js","essenza":"essenza.5cb6cfdc.js","fxxk":"fxxk.79bc5502.js","gt3rs":"gt3rs.d0fcf185.js","huayrarevo":"huayrarevo.ec34eba0.js","jesko":"jesko.e1ca92bc.js","jeskoabsolut":"jeskoabsolut.ebb67976.js","laferrari":"laferrari.f3f5178a.js","sf90":"sf90.98e4aaeb.js","sf90xx":"sf90xx.bb6719d0.js","sto":"sto.b498b11f.js","u9x":"u9x.7dccf6cc.js","valkyrie":"valkyrie.f14c1b3c.js"};
 __mods['three'] = (function(){
 /**
  * @license
@@ -68847,6 +68847,7 @@ var { GLTFLoader } = __req('GLTFLoader');
 const REAL_MODEL_IDS = new Set([
   'jesko', 'laferrari', 'fxxk', 'bolide', 'valkyrie', 'sf90xx',
   'gt3rs', 'u9x', 'huayrarevo', 'jeskoabsolut', 'essenza',
+  'sf90', 'sto', 'chiron',
 ]);
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
@@ -78535,6 +78536,10 @@ if (new URLSearchParams(location.search).has('debug')) {
     get ai() { return ai; },
     get track() { return track; },
     get paused() { return paused; },
+    // 真实比赛时钟（已扣掉暂停时长）。测试要判断"暂停有没有让计时偷偷前进"，
+    // 必须读它；state.time 是每帧写入的缓存，低帧率下会滞后近一整帧，
+    // 把这一帧的滞后误判成"暂停期间在计时"。
+    raceClock,
     // 供自动化测试在页面内直接驱动物理与切换赛道，不依赖渲染帧
     buildTrack: (def) => { buildTrack(def); resetRace(); },
     resetRace,

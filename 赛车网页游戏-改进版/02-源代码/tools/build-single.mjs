@@ -217,6 +217,24 @@ function build() {
   const debugCopy = path.join(path.dirname(OUT), 'race-debug.html');
   if (path.resolve(debugCopy) !== path.resolve(OUT)) fs.copyFileSync(OUT, debugCopy);
 
+  // 同步一份到 01-可运行程序/。那是"双击就能玩"的分发目录，脚本以前从不更新它，
+  // 于是它长期停在旧版：models/ 里没有新车，__MODEL_FILES 也没有新 id，
+  // 玩家打开就是一堆盒子车，还会以为改动根本没生效。
+  const runDir = path.join(ROOT, '..', '01-可运行程序');
+  if (fs.existsSync(runDir)) {
+    const runModels = path.join(runDir, 'models');
+    fs.mkdirSync(runModels, { recursive: true });
+    // 先清掉旧的模型脚本：hash 变过之后旧文件不再被引用，留着会和 dist 分叉
+    for (const old of fs.readdirSync(runModels)) {
+      if (/\.js$/i.test(old)) fs.unlinkSync(path.join(runModels, old));
+    }
+    for (const f of fs.readdirSync(modelsOutDir)) {
+      fs.copyFileSync(path.join(modelsOutDir, f), path.join(runModels, f));
+    }
+    fs.copyFileSync(OUT, path.join(runDir, '赛车-改进版.html'));
+    console.log('已同步 → 01-可运行程序/赛车-改进版.html 与 models/');
+  }
+
   const kb = (fs.statSync(OUT).size / 1024).toFixed(0);
   console.log(`已生成 ${path.relative(ROOT, OUT)}  ${kb} KB（同目录另存 race-debug.html 供测试）`);
   console.log(`模块 ${ORDER.length + 1 + VENDOR_MODS.length} 个，语法预解析通过`);
