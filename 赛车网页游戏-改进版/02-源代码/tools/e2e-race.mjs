@@ -135,10 +135,11 @@ try {
 
   console.log('\n=== 计时精度（固定步长 + 真实时钟）===');
   await key('keyDown', 'KeyW', 87);
-  // raceClock() 走真实时间、与帧率解耦；直接读 state.time（秒），
-  // 两端都在下一帧取样，抵消低帧率下的抽样偏差。
+  // raceClock() 是即时计算的真实时钟，和 performance.now() 同源。
+  // 不要读 state.time：那是每帧写入的缓存，模型加载卡顿时的长帧会让首尾两次
+  // 取样分别落在"陈旧缓存"和"新鲜值"上，看起来像比赛时钟凭空走快了 2 秒。
   const TIME_SAMPLE = `new Promise((res) => requestAnimationFrame(() => res({
-    t: window.__race.state.time, wall: performance.now(),
+    t: window.__race.raceClock(), wall: performance.now(),
   })))`;
   const t0 = await evalJs(TIME_SAMPLE);
   await sleep(3000);
