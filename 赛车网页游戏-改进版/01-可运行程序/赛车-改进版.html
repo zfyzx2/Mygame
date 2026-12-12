@@ -1897,7 +1897,7 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <button id="touch-edit-exit">完成</button>
 </div>
 
-<!-- BUILD src-hash=a41d8e8f03385ee52ac244764d3db6aa at=2026-12-12T15:36:01.455Z -->
+<!-- BUILD src-hash=490cae5d4ea3597f070af4fc5418a5e1 at=2026-12-12T16:32:13.597Z -->
 <script>
 (function(){
 'use strict';
@@ -63967,6 +63967,44 @@ function resolveTier(pref, autoTier) {
   return autoTier || 'mid';
 }
 
+const LOST_KEY = 'race:gpu-lost';
+
+/** 上次因为显存不足丢过上下文：这次直接按最低档起步，别再试一次 */
+function markGpuLost() {
+  try { localStorage.setItem(LOST_KEY, '1'); } catch (e) { /* 隐私模式写不进去，忽略 */ }
+}
+
+function consumeGpuLost() {
+  try { return localStorage.getItem(LOST_KEY) === '1'; } catch (e) { return false; }
+}
+
+function clearGpuLost() {
+  try { localStorage.removeItem(LOST_KEY); } catch (e) { /* 忽略 */ }
+}
+
+/**
+ * 自动定档：GPU 名是主判据，但 GPU 名看不出显存，所以再叠两条硬约束——
+ * 设备内存（deviceMemory）和"上次真的丢过上下文"。
+ * 这条链路保证：同一份产物在任意机器上双击打开，都会自己落到能跑的那一档。
+ */
+function autoTier() {
+  let tier = classifyGpu(detectGpuName());
+  if (consumeGpuLost()) return 'low';          // 有前科：直接最低，不再冒险
+  const mem = typeof navigator !== 'undefined' ? navigator.deviceMemory : 0;
+  if (mem) {
+    if (mem <= 4) return 'low';                // 4GB 及以下的机器，核显都是共享内存
+    if (mem <= 6 && tier === 'high') tier = 'mid';
+  }
+  return tier;
+}
+
+/** 各档位的车模策略：常驻台数 + 贴图上限。显存是这里唯一要守的硬边界 */
+function modelBudget(tier) {
+  if (tier === 'low') return { limit: 2, textureCap: 512 };
+  if (tier === 'mid') return { limit: 4, textureCap: 1024 };
+  return { limit: 8, textureCap: 0 };          // 高画质不动贴图，保留最精细的车模
+}
+
 /**
  * 档位参数表。
  * pixelBudget 是"每帧最多画多少像素"——比 DPR 倍数更可靠：
@@ -64001,7 +64039,7 @@ function tierProfile(tier) {
   };
 }
 
-return { detectGpuName, classifyGpu, resolveTier, tierProfile };
+return { detectGpuName, classifyGpu, resolveTier, markGpuLost, consumeGpuLost, clearGpuLost, autoTier, modelBudget, tierProfile };
 })();
 
 __mods['landmarks'] = (function(){
@@ -68871,9 +68909,62 @@ const realModelCache = {};     // 解析成功后的场景缓存
 //   realModelPromises → 否则复用已完成的 Promise，跳过重新加载
 //   modelScripts      → 否则重新加载时拿到"已执行"的旧 Promise，读不到 base64
 //   __RACE_MODELS[id] → 否则 base64 字符串一直留在 JS 堆里（最容易被漏掉的一项）
-const REAL_MODEL_LIMIT = 8;
+let REAL_MODEL_LIMIT = 8;
 const realModelUsed = {};       // id → 最近一次使用时间戳
 const realModelPins = new Set(); // 不许淘汰的 id：车库预览中的车、比赛中在场的车
+
+/**
+ * 调整车模常驻上限（由 main.js 按画质档位设置）。
+ * 低画质机器只驻留 2 台：显存吃紧时，宁可多看两次加载，也不能让上下文丢失。
+ */
+function setModelLimit(n) {
+  REAL_MODEL_LIMIT = Math.max(1, n | 0);
+  evictIfNeeded(null);
+}
+
+/**
+ * 车模贴图尺寸上限（0 = 不处理）。
+ * GLB 只有 3~5MB，解压后常是 4K 贴图，一张就占 64MB 显存；8 台车叠起来直接吃穿核显。
+ * 缩到 512 后每张约 1MB，车模在画面里很小，肉眼几乎看不出差别。
+ */
+let TEXTURE_CAP = 0;
+function setTextureCap(px) {
+  TEXTURE_CAP = Math.max(0, px | 0);
+}
+
+/** 按上限缩小模型贴图，真正把显存降下来（在贴图首次上传前做） */
+function shrinkModelTextures(root) {
+  const cap = TEXTURE_CAP;
+  if (!cap || !root) return;
+  const seen = new Set();
+  root.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const key of Object.keys(m)) {
+        const t = m[key];
+        if (!t || !t.isTexture || key === 'envMap' || seen.has(t)) continue;
+        seen.add(t);
+        const img = t.image;
+        const w = (img && (img.width || img.videoWidth)) || 0;
+        const h = (img && (img.height || img.videoHeight)) || 0;
+        if (!w || !h || (w <= cap && h <= cap)) continue;
+        const s = cap / Math.max(w, h);
+        const cw = Math.max(1, Math.round(w * s));
+        const ch = Math.max(1, Math.round(h * s));
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = cw;
+          cv.height = ch;
+          cv.getContext('2d').drawImage(img, 0, 0, cw, ch);
+          t.dispose();          // 丢掉原来那张大纹理的显存占用
+          t.image = cv;
+          t.needsUpdate = true;
+        } catch (e) { /* 个别纹理画不出来就保持原样，不影响加载 */ }
+      }
+    }
+  });
+}
 
 /** 设置"不许淘汰"的车模 id（由 main.js 在预览/开赛时维护） */
 function setModelPins(ids) {
@@ -69011,7 +69102,11 @@ function loadRealModel(id) {
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      new GLTFLoader().parse(bytes.buffer, '', (gltf) => resolve(gltf.scene), reject);
+      new GLTFLoader().parse(bytes.buffer, '', (gltf) => {
+        // 贴图在这里就降采样：等挂到车上再处理，大纹理已经上传过一次显存了
+        shrinkModelTextures(gltf.scene);
+        resolve(gltf.scene);
+      }, reject);
     })).catch((err) => {
       // 失败的结果不能留在缓存里：否则一次失败会把这台车永久钉死在"没有模型"，
       // 被 LRU 淘汰后重新加载也会直接复用这个失败的 Promise。
@@ -72115,7 +72210,7 @@ function buildCarModel(color, accent, type, id, variant, realModel = false) {
   return Car.prototype._build.call(ctx, color, accent, false, type);
 }
 
-return { setModelPins, realModelCacheStats, CAR_SPEC, CAR_TYPES, silhouetteSvg, Car, loadModelForTest, buildCarModel };
+return { setModelLimit, setTextureCap, setModelPins, realModelCacheStats, CAR_SPEC, CAR_TYPES, silhouetteSvg, Car, loadModelForTest, buildCarModel };
 })();
 
 __mods['ai'] = (function(){
@@ -74181,7 +74276,7 @@ var { RenderPass } = __req('RenderPass');
 var { UnrealBloomPass } = __req('UnrealBloomPass');
 var { OutputPass } = __req('OutputPass');
 var { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } = __req('track');
-var { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } = __req('car');
+var { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats, setModelLimit, setTextureCap } = __req('car');
 var { AIController } = __req('ai');
 var { CARS, radarSvg } = __req('cars');
 var { DriftEffects } = __req('skid');
@@ -74192,7 +74287,7 @@ var { generateTracks } = __req('generated');
 var { SHOP_ITEMS, aggregateMods } = __req('shop');
 var { AudioEngine } = __req('audio');
 var { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } = __req('ghost');
-var { detectGpuName, classifyGpu, resolveTier, tierProfile } = __req('quality');
+var { detectGpuName, classifyGpu, resolveTier, tierProfile, autoTier, modelBudget, markGpuLost, consumeGpuLost, clearGpuLost } = __req('quality');
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -74613,16 +74708,19 @@ const TOUCH_UI = typeof location !== 'undefined' && new URLSearchParams(location
   || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0
     && (window.innerWidth <= 1180
       || (!!window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
-// 后处理总开关：触屏与显式低画质不创建 composer，直接走原始渲染路径。
-const BLOOM_ENABLED = !TOUCH_UI && new URLSearchParams(location.search).get('quality') !== 'low';
+// 后处理总开关定义在 QTIER 之后（见下），必须跟着实际档位走，
+// 否则自动降档时 composer 和 PMREM 还开着，显存照样爆。
 // ---------------- 画质分级 ----------------
 // 判据是 WebGL 报出来的 GPU 名，不是"开发者这台机器"：独显打开仍是高画质，
 // 核显/移动端自动降档。手动优先级：URL ?quality= > 存档设置 > 自动探测。
 const QUALITY_GPU = detectGpuName();
-const QUALITY_AUTO = classifyGpu(QUALITY_GPU);
+// 自动定档：GPU 名 + 设备内存 + 上次是否因显存不足丢过上下文，三条一起判
+const QUALITY_AUTO = autoTier();
 const QUALITY_PREF = (() => {
   const fromUrl = new URLSearchParams(location.search).get('quality');
   if (fromUrl === 'high' || fromUrl === 'mid' || fromUrl === 'low') return fromUrl;
+  // 上次因为显存不足丢过上下文：不管存档里选的是哪档，一律从最低档起步
+  if (consumeGpuLost()) return 'low';
   const fromSave = save.settings.quality;
   if (fromSave === 'high' || fromSave === 'mid' || fromSave === 'low') return fromSave;
   return 'auto';
@@ -74631,6 +74729,14 @@ let QTIER = resolveTier(QUALITY_PREF, QUALITY_AUTO);
 let QP = tierProfile(QTIER);
 // 其他模块（白烟数量等）直接从全局读，避免把档位参数一层层传下去
 globalThis.__RACE_QUALITY = QP;
+// 车模预算跟着档位走：低画质只驻留 2 台、贴图压到 512，从根上压住显存占用。
+// 这一步是"打开就能跑"的关键——渲染参数再省也省不出一张 4K 贴图的量。
+const MODEL_BUDGET = modelBudget(QTIER);
+setModelLimit(MODEL_BUDGET.limit);
+setTextureCap(MODEL_BUDGET.textureCap);
+globalThis.__RACE_MODEL_BUDGET = MODEL_BUDGET;
+// 后处理总开关：按实际档位判，低档直接走原始渲染路径（不建 composer、不烘焙 PMREM）
+const BLOOM_ENABLED = !TOUCH_UI && QTIER !== 'low';
 // 低画质与触屏关闭后处理、喷焰和屏幕特效；FOV 冲击与烟雾减量仍然保留。
 const POST_FX_ENABLED = BLOOM_ENABLED && QTIER !== 'low';
 const MAX_DPR = Math.min(TOUCH_UI ? 1.5 : 2, QP.maxDpr);
@@ -74848,10 +74954,38 @@ renderer.shadowMap.type = QP.pcfSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowM
 renderer.shadowMap.autoUpdate = false;
 host.appendChild(renderer.domElement);
 
+// ---------------- 显存兜底：上下文丢失自动降档 ----------------
+// 弱显卡分配纹理失败时，浏览器会直接丢掉整个 WebGL 上下文，之后所有 program 失效、画面全白。
+// 这里接住这次丢失，记下"有前科"，然后用最低档自动重载一次。
+// 用户看到的效果是：第一次打开白屏，一秒后自己重开并正常跑起来。
+let contextLostHandled = false;
+function handleContextLoss() {
+  if (contextLostHandled) return;
+  contextLostHandled = true;
+  markGpuLost();                       // 下次启动强制低档 + 车模贴图降采样
+  const url = new URL(location.href);
+  if (url.searchParams.get('quality') !== 'low') {
+    url.searchParams.set('quality', 'low');
+    location.replace(url.toString()); // 直接重载到低档，不需要用户任何操作
+    return;
+  }
+  // 已经是最低档还丢：说明这台机器的显卡支撑不住，给出明确提示，不再反复重载
+  const tip = document.createElement('div');
+  tip.style.cssText = 'position:fixed;left:50%;top:24px;transform:translateX(-50%);z-index:99999;'
+    + 'padding:10px 18px;border-radius:10px;background:rgba(20,22,28,.94);color:#ffd166;'
+    + 'font:14px/1.5 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45)';
+  tip.textContent = '显卡显存不足，已降到最低画质。请按 F5 重新打开。';
+  document.body.appendChild(tip);
+}
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();                  // 阻止"永久丢失"，留住重载的机会
+  handleContextLoss();
+});
+
 // ---------------- 程序化环境贴图（PMREM） ----------------
 // 影棚天空场景只构建一份；PMREM 纹理绑定在生成它的 WebGL 上下文里，
 // 主场景与车库预览是两个独立 renderer，必须各自烘焙一次（WeakMap 记忆化）。
-const ENV_ENABLED = new URLSearchParams(location.search).get('quality') !== 'low'
+const ENV_ENABLED = QTIER !== 'low'
   && new URLSearchParams(location.search).get('env') !== '0';
 let studioSkyScene = null;
 
@@ -76229,9 +76363,15 @@ function ensurePreview() {
       Math.sqrt(QP.pixelBudget / Math.max((previewBox.clientWidth || 1) * (previewBox.clientHeight || 1), 1))
     )));
     previewBox.appendChild(pvRenderer.domElement);
+    // 预览用的是第二个 WebGL 上下文，它丢上下文时主场景照样会白，必须一起接住
+    pvRenderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      handleContextLoss();
+    });
     pvScene = new THREE.Scene();
-    // 车库预览独立上下文，环境贴图必须单独烘焙一份（同 texture 不能跨上下文共享）
-    pvScene.environment = studioEnvFor(pvRenderer);
+    // 车库预览独立上下文，环境贴图必须单独烘焙一份（同 texture 不能跨上下文共享）。
+    // 但 PMREM 每份都吃几 MB 显存，低画质干脆不烘：车漆略平，但少一个爆显存的点。
+    if (ENV_ENABLED) pvScene.environment = studioEnvFor(pvRenderer);
     pvScene.add(new THREE.HemisphereLight(0xd8ecff, 0x24352a, 1.2));
     const pvSun = new THREE.DirectionalLight(0xffffff, 1.2);
     pvSun.position.set(-40, 80, 30);
@@ -78032,6 +78172,13 @@ function setQualityPref(pref) {
   QTIER = resolveTier(pref, QUALITY_AUTO);
   QP = tierProfile(QTIER);
   globalThis.__RACE_QUALITY = QP;
+  // 切档时同步车模预算：显存占用的大头在贴图上，只调渲染参数压不住
+  const budget = modelBudget(QTIER);
+  setModelLimit(budget.limit);
+  setTextureCap(budget.textureCap);
+  globalThis.__RACE_MODEL_BUDGET = budget;
+  // 用户主动选了非最低档，说明他确认机器扛得住：清掉"上次崩溃"的记录
+  if (pref && pref !== 'auto' && pref !== 'low') clearGpuLost();
   sun.shadow.mapSize.set(QP.shadowMap, QP.shadowMap);
   // 贴图尺寸变化后必须释放旧 shadow map，three 才会按新尺寸重建
   if (sun.shadow.map) {

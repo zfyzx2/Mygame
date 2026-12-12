@@ -53,6 +53,44 @@ export function resolveTier(pref, autoTier) {
   return autoTier || 'mid';
 }
 
+const LOST_KEY = 'race:gpu-lost';
+
+/** 上次因为显存不足丢过上下文：这次直接按最低档起步，别再试一次 */
+export function markGpuLost() {
+  try { localStorage.setItem(LOST_KEY, '1'); } catch (e) { /* 隐私模式写不进去，忽略 */ }
+}
+
+export function consumeGpuLost() {
+  try { return localStorage.getItem(LOST_KEY) === '1'; } catch (e) { return false; }
+}
+
+export function clearGpuLost() {
+  try { localStorage.removeItem(LOST_KEY); } catch (e) { /* 忽略 */ }
+}
+
+/**
+ * 自动定档：GPU 名是主判据，但 GPU 名看不出显存，所以再叠两条硬约束——
+ * 设备内存（deviceMemory）和"上次真的丢过上下文"。
+ * 这条链路保证：同一份产物在任意机器上双击打开，都会自己落到能跑的那一档。
+ */
+export function autoTier() {
+  let tier = classifyGpu(detectGpuName());
+  if (consumeGpuLost()) return 'low';          // 有前科：直接最低，不再冒险
+  const mem = typeof navigator !== 'undefined' ? navigator.deviceMemory : 0;
+  if (mem) {
+    if (mem <= 4) return 'low';                // 4GB 及以下的机器，核显都是共享内存
+    if (mem <= 6 && tier === 'high') tier = 'mid';
+  }
+  return tier;
+}
+
+/** 各档位的车模策略：常驻台数 + 贴图上限。显存是这里唯一要守的硬边界 */
+export function modelBudget(tier) {
+  if (tier === 'low') return { limit: 2, textureCap: 512 };
+  if (tier === 'mid') return { limit: 4, textureCap: 1024 };
+  return { limit: 8, textureCap: 0 };          // 高画质不动贴图，保留最精细的车模
+}
+
 /**
  * 档位参数表。
  * pixelBudget 是"每帧最多画多少像素"——比 DPR 倍数更可靠：

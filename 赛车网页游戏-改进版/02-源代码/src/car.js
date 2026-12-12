@@ -24,9 +24,62 @@ const realModelCache = {};     // 解析成功后的场景缓存
 //   realModelPromises → 否则复用已完成的 Promise，跳过重新加载
 //   modelScripts      → 否则重新加载时拿到"已执行"的旧 Promise，读不到 base64
 //   __RACE_MODELS[id] → 否则 base64 字符串一直留在 JS 堆里（最容易被漏掉的一项）
-const REAL_MODEL_LIMIT = 8;
+let REAL_MODEL_LIMIT = 8;
 const realModelUsed = {};       // id → 最近一次使用时间戳
 const realModelPins = new Set(); // 不许淘汰的 id：车库预览中的车、比赛中在场的车
+
+/**
+ * 调整车模常驻上限（由 main.js 按画质档位设置）。
+ * 低画质机器只驻留 2 台：显存吃紧时，宁可多看两次加载，也不能让上下文丢失。
+ */
+export function setModelLimit(n) {
+  REAL_MODEL_LIMIT = Math.max(1, n | 0);
+  evictIfNeeded(null);
+}
+
+/**
+ * 车模贴图尺寸上限（0 = 不处理）。
+ * GLB 只有 3~5MB，解压后常是 4K 贴图，一张就占 64MB 显存；8 台车叠起来直接吃穿核显。
+ * 缩到 512 后每张约 1MB，车模在画面里很小，肉眼几乎看不出差别。
+ */
+let TEXTURE_CAP = 0;
+export function setTextureCap(px) {
+  TEXTURE_CAP = Math.max(0, px | 0);
+}
+
+/** 按上限缩小模型贴图，真正把显存降下来（在贴图首次上传前做） */
+function shrinkModelTextures(root) {
+  const cap = TEXTURE_CAP;
+  if (!cap || !root) return;
+  const seen = new Set();
+  root.traverse((o) => {
+    const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const key of Object.keys(m)) {
+        const t = m[key];
+        if (!t || !t.isTexture || key === 'envMap' || seen.has(t)) continue;
+        seen.add(t);
+        const img = t.image;
+        const w = (img && (img.width || img.videoWidth)) || 0;
+        const h = (img && (img.height || img.videoHeight)) || 0;
+        if (!w || !h || (w <= cap && h <= cap)) continue;
+        const s = cap / Math.max(w, h);
+        const cw = Math.max(1, Math.round(w * s));
+        const ch = Math.max(1, Math.round(h * s));
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = cw;
+          cv.height = ch;
+          cv.getContext('2d').drawImage(img, 0, 0, cw, ch);
+          t.dispose();          // 丢掉原来那张大纹理的显存占用
+          t.image = cv;
+          t.needsUpdate = true;
+        } catch (e) { /* 个别纹理画不出来就保持原样，不影响加载 */ }
+      }
+    }
+  });
+}
 
 /** 设置"不许淘汰"的车模 id（由 main.js 在预览/开赛时维护） */
 export function setModelPins(ids) {
@@ -164,7 +217,11 @@ function loadRealModel(id) {
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      new GLTFLoader().parse(bytes.buffer, '', (gltf) => resolve(gltf.scene), reject);
+      new GLTFLoader().parse(bytes.buffer, '', (gltf) => {
+        // 贴图在这里就降采样：等挂到车上再处理，大纹理已经上传过一次显存了
+        shrinkModelTextures(gltf.scene);
+        resolve(gltf.scene);
+      }, reject);
     })).catch((err) => {
       // 失败的结果不能留在缓存里：否则一次失败会把这台车永久钉死在"没有模型"，
       // 被 LRU 淘汰后重新加载也会直接复用这个失败的 Promise。
