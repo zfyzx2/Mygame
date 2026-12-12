@@ -51,8 +51,8 @@ export class DriftEffects {
     // 白烟
     this.tex = smokeTexture();
     this.pool = [];
-    // 每个 Sprite 都是一次独立绘制：高档 40 个，中/低档由画质档位削减
-    const smokeCount = (globalThis.__RACE_QUALITY && globalThis.__RACE_QUALITY.smokePerEmitter) || 40;
+    // 每个 Sprite 都是一次独立绘制：高档 22 个，中/低档由画质档位削减
+    const smokeCount = (globalThis.__RACE_QUALITY && globalThis.__RACE_QUALITY.smokePerEmitter) || 22;
     for (let i = 0; i < smokeCount; i++) {
       const mat = new THREE.SpriteMaterial({
         map: this.tex,
@@ -84,13 +84,21 @@ export class DriftEffects {
   }
 
   update(dt, car) {
-    const active = car && (car.drifting || car.slipping || car.lostControl) && Math.abs(car.groundSpeed ?? car.speed) > 6;
+    const speed = car ? Math.abs(car.groundSpeed ?? car.speed) : 0;
+    // 抓地跑法不会进入 drifting，但手刹造成的横向侧滑同样需要白烟反馈。
+    const gripHandbrakeSlide = car && car.driveMode === 'grip'
+      && car.prevHandbrake && car.sliding && (car.slipDeg || 0) > 5;
+    const active = car && speed > 6
+      && (car.drifting || car.slipping || car.lostControl || gripHandbrakeSlide);
     if (active) {
       this._laySkid(car);
+      // 车身摆角 8°~50° 映射为 0~1：摆角越大，白烟喷得越密、越浓、越大。
+      const swing = Math.max(0, Math.min(1, ((car.slipDeg || 0) - 8) / 42));
+      const interval = 0.105 - swing * 0.06;
       this.smokeTimer += dt;
-      while (this.smokeTimer > 0.055) {
-        this.smokeTimer -= 0.055;
-        this._spawnSmoke(car);
+      while (this.smokeTimer >= interval) {
+        this.smokeTimer -= interval;
+        this._spawnSmoke(car, swing);
       }
     } else {
       this.smokeTimer = 0;
@@ -135,12 +143,12 @@ export class DriftEffects {
     this.skidGeo.attributes.position.needsUpdate = true;
   }
 
-  _spawnSmoke(car) {
+  _spawnSmoke(car, swing) {
     const hx = Math.cos(car.heading);
     const hz = Math.sin(car.heading);
     const nx = -hz;
     const nz = hx;
-    const side = Math.random() < 0.5 ? -1.15 : 1.15;
+    const side = Math.random() < 0.5 ? -0.95 : 0.95;
     const bx = car.x - hx * 1.7 + nx * side;
     const bz = car.z - hz * 1.7 + nz * side;
 
@@ -150,9 +158,12 @@ export class DriftEffects {
     p.life = p.max;
     p.vx = (Math.random() - 0.5) * 3;
     p.vz = (Math.random() - 0.5) * 3;
-    p.sprite.position.set(bx, (car.y || 0) + 1.4, bz);
-    p.sprite.scale.setScalar(3 + Math.random() * 1.5);
-    p.sprite.material.opacity = 0.55;
+    p.alpha = 0.22 + swing * 0.20;
+    p.size = (0.85 + swing * 0.45) * (0.92 + Math.random() * 0.16);
+    // 白烟贴着轮胎散开，避免升到车窗高度挡住车头与车身轮廓
+    p.sprite.position.set(bx, (car.y || 0) + 0.55, bz);
+    p.sprite.scale.setScalar(2.2 * p.size);
+    p.sprite.material.opacity = p.alpha;
     p.sprite.visible = true;
   }
 
@@ -166,8 +177,8 @@ export class DriftEffects {
         continue;
       }
       const k = p.life / p.max;
-      p.sprite.material.opacity = 0.5 * k;
-      const s = 3.5 + (1 - k) * 7;
+      p.sprite.material.opacity = p.alpha * k;
+      const s = (2.2 + (1 - k) * 3.2) * p.size;
       p.sprite.scale.setScalar(s);
       p.sprite.position.x += p.vx * dt;
       p.sprite.position.z += p.vz * dt;

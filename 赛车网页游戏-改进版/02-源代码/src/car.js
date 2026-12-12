@@ -200,9 +200,9 @@ function attachRealModel(group, id) {
     });
     model.name = 'real-model';
     group.add(model);
-    // 只保留真实模型与玩家光环，其余程序化部件隐藏
+    // 只保留真实模型、玩家光环与独立驱动的喷焰，其余程序化部件隐藏
     group.children.forEach((c) => {
-      if (c !== model && c.name !== 'ground-ring') c.visible = false;
+      if (c !== model && c.name !== 'ground-ring' && c.name !== 'nitro-flames') c.visible = false;
     });
   }).catch(() => {
     // 加载失败（文件缺失、脚本被拦、或被 LRU 淘汰后重新加载失败）：静默回退。
@@ -212,6 +212,7 @@ function attachRealModel(group, id) {
     const stale = group.getObjectByName('real-model');
     if (stale) group.remove(stale);
     group.children.forEach((c) => {
+      if (c.name === 'nitro-flames') return;
       if (c.name !== 'ground-ring') c.visible = true;
     });
   });

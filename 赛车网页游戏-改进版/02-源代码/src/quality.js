@@ -64,7 +64,7 @@ export function tierProfile(tier) {
       tier: 'high', label: '高',
       maxDpr: 2, pixelBudget: 3.6e6, msaa: true,
       shadowMap: 2048, pcfSoft: true, shadowHalf: 45,
-      allCarsCastShadow: true, smokePerEmitter: 40, maxSubsteps: 12,
+      allCarsCastShadow: true, smokePerEmitter: 22, maxSubsteps: 12,
       realGhostModel: true, adaptive: true,
     };
   }
@@ -73,7 +73,7 @@ export function tierProfile(tier) {
       tier: 'low', label: '低',
       maxDpr: 1.25, pixelBudget: 1.1e6, msaa: false,
       shadowMap: 1024, pcfSoft: false, shadowHalf: 26,
-      allCarsCastShadow: false, smokePerEmitter: 16, maxSubsteps: 6,
+      allCarsCastShadow: false, smokePerEmitter: 12, maxSubsteps: 6,
       realGhostModel: false, adaptive: true,
     };
   }
@@ -82,7 +82,7 @@ export function tierProfile(tier) {
     tier: 'mid', label: '中',
     maxDpr: 1.5, pixelBudget: 1.9e6, msaa: true,
     shadowMap: 1024, pcfSoft: false, shadowHalf: 32,
-    allCarsCastShadow: false, smokePerEmitter: 28, maxSubsteps: 8,
+    allCarsCastShadow: false, smokePerEmitter: 18, maxSubsteps: 8,
     realGhostModel: false, adaptive: true,
   };
 }

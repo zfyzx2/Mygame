@@ -1276,13 +1276,20 @@
 
   .nitro-overlay {
     position: absolute; inset: 0; pointer-events: none; opacity: 0;
-    background: radial-gradient(ellipse at center, transparent 55%, rgba(53, 160, 255, 0.18) 100%);
-    transition: opacity 0.18s;
+    background:
+      radial-gradient(ellipse at center, transparent 46%, rgba(40, 105, 190, 0.32) 100%),
+      repeating-conic-gradient(from 0deg at 50% 54%, transparent 0deg 3deg, rgba(165, 220, 255, 0.48) 3.15deg 3.35deg, transparent 3.5deg 9deg);
+    -webkit-mask-image: radial-gradient(ellipse at center, transparent 24%, rgba(0, 0, 0, 0.18) 43%, #000 76%);
+    mask-image: radial-gradient(ellipse at center, transparent 24%, rgba(0, 0, 0, 0.18) 43%, #000 76%);
+    transition: opacity 0.3s ease-out;
   }
-  .nitro-overlay.active { opacity: 1; animation: nitroPulse 0.6s ease-in-out infinite; }
-  @keyframes nitroPulse {
-    0%, 100% { background: radial-gradient(ellipse at center, transparent 52%, rgba(53, 160, 255, 0.16) 100%); }
-    50% { background: radial-gradient(ellipse at center, transparent 48%, rgba(120, 190, 255, 0.3) 100%); }
+  .nitro-overlay.active { opacity: 0.35; animation: nitroSpeedPulse 0.45s ease-in-out infinite; }
+  #nitro-overlay-p2 { display: none; }
+  #ui.two #nitro-overlay { bottom: 50%; }
+  #ui.two #nitro-overlay-p2 { display: block; top: 50%; }
+  @keyframes nitroSpeedPulse {
+    0%, 100% { opacity: 0.28; }
+    50% { opacity: 0.35; }
   }
 
   /* 双人模式才显示 P2 奖励条 */
@@ -1387,6 +1394,8 @@ body:not(.touch-ui) #settings-touch { display: none; }
   <div id="canvas-host"></div>
 
   <div id="ui">
+    <div class="nitro-overlay" id="nitro-overlay"></div>
+    <div class="nitro-overlay" id="nitro-overlay-p2"></div>
     <header class="hud-top" id="hud1">
       <div class="brand"><b class="ptag">P1</b><span class="brand-text">极速<span>画布</span></span><em id="hud-track">上海国际赛车场 · 环道</em></div>
       <div class="stats">
@@ -1425,7 +1434,6 @@ body:not(.touch-ui) #settings-touch { display: none; }
 
     <div class="drift-reward" id="drift-reward"></div>
     <div class="drift-reward drift-reward-2" id="drift-reward2"></div>
-    <div class="nitro-overlay" id="nitro-overlay"></div>
 
     <div class="msg" id="msg">3</div>
     <div class="toast" id="toast"></div>

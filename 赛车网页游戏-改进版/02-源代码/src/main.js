@@ -3,19 +3,19 @@ import { EffectComposer } from '../vendor/EffectComposer.js';
 import { RenderPass } from '../vendor/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/OutputPass.js';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=52';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } from './car.js?v=52';
-import { AIController } from './ai.js?v=52';
-import { CARS, radarSvg } from './cars.js?v=52';
-import { DriftEffects } from './skid.js?v=52';
-import { resolveTheme } from './scenery.js?v=52';
-import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES, styleById, LOOK_THEMES, LOOK_ENVS, LOOK_LANDMARKS, composeLook } from './styles.js?v=52';
-import { TrackEditor } from './editor.js?v=52';
-import { generateTracks } from './generated.js?v=52';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=52';
-import { AudioEngine } from './audio.js?v=52';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=52';
-import { detectGpuName, classifyGpu, resolveTier, tierProfile } from './quality.js?v=52';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=53';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } from './car.js?v=53';
+import { AIController } from './ai.js?v=53';
+import { CARS, radarSvg } from './cars.js?v=53';
+import { DriftEffects } from './skid.js?v=53';
+import { resolveTheme } from './scenery.js?v=53';
+import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES, styleById, LOOK_THEMES, LOOK_ENVS, LOOK_LANDMARKS, composeLook } from './styles.js?v=53';
+import { TrackEditor } from './editor.js?v=53';
+import { generateTracks } from './generated.js?v=53';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=53';
+import { AudioEngine } from './audio.js?v=53';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=53';
+import { detectGpuName, classifyGpu, resolveTier, tierProfile } from './quality.js?v=53';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -82,6 +82,7 @@ const nitroLabel2El = document.getElementById('nitro2-label');
 const driftRewardEl = document.getElementById('drift-reward');
 const driftReward2El = document.getElementById('drift-reward2');
 const nitroOverlayEl = document.getElementById('nitro-overlay');
+const nitroOverlay2El = document.getElementById('nitro-overlay-p2');
 const driftDialEl = document.getElementById('drift-dial');
 const driftValEl = document.getElementById('drift-val');
 const driftTargetEl = document.getElementById('drift-target');
@@ -453,6 +454,8 @@ let QTIER = resolveTier(QUALITY_PREF, QUALITY_AUTO);
 let QP = tierProfile(QTIER);
 // 其他模块（白烟数量等）直接从全局读，避免把档位参数一层层传下去
 globalThis.__RACE_QUALITY = QP;
+// 低画质与触屏关闭后处理、喷焰和屏幕特效；FOV 冲击与烟雾减量仍然保留。
+const POST_FX_ENABLED = BLOOM_ENABLED && QTIER !== 'low';
 const MAX_DPR = Math.min(TOUCH_UI ? 1.5 : 2, QP.maxDpr);
 if (TOUCH_UI) document.body.classList.add('touch-ui');
 
@@ -638,6 +641,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: QP.msaa, powerPreference: 
 renderer.info.autoReset = false;
 // 单人 3D 后处理管线；场景与相机就绪后再创建，applyViewport 初次调用时允许为空。
 let composer = null;
+let bloomPass = null;
 // 动态分辨率倍数：掉帧时自动下调，回稳后回升（只动像素，不影响物理与判定）
 let renderScale = 1;
 // 按"像素预算"算倍数，而不是按 DPR 倍数：1080p 下 DPR=2 是 830 万像素，核显吃不下
@@ -663,6 +667,8 @@ renderer.toneMappingExposure = 1.1;
 // 实时阴影：高档软阴影边缘；中/低档换成更便宜的 PCF
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = QP.pcfSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+// 改由主循环显式调度：分屏第二次 render 直接复用，不重复绘制同一张阴影图。
+renderer.shadowMap.autoUpdate = false;
 host.appendChild(renderer.domElement);
 
 // ---------------- 程序化环境贴图（PMREM） ----------------
@@ -740,19 +746,110 @@ scene.environment = studioEnvFor(renderer);
 // 3D 跟车相机：唯一视角。P2 分屏用独立的 cam3b，避免两套相机状态互相干扰
 const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
 const cam3b = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
-if (BLOOM_ENABLED) {
+if (POST_FX_ENABLED) {
   composer = new EffectComposer(renderer);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.addPass(new RenderPass(scene, cam3));
-  // 半分辨率辉光：只让车灯、霓虹与高光柔和溢出，避免路面和车身整体发糊。
-  composer.addPass(new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2),
-    0.28, 0.4, 1.4
-  ));
+  // 三分之一分辨率 + 高阈值：只让真正的光源溢出，路面和浅色建筑不参与泛光。
+  // 强度在原 0.16 基础上提升 30%，半径与阈值保持不变。
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth / 3, window.innerHeight / 3),
+    0.208, 0.35, 1.7
+  );
+  // setSize 内部会再减半，补成 2/3 后，composer 每次 resize 仍保持画布三分之一分辨率。
+  const setBloomSize = bloomPass.setSize.bind(bloomPass);
+  bloomPass.setSize = (w, h) => setBloomSize(Math.round(w * 2 / 3), Math.round(h * 2 / 3));
+  const bloomFactors = bloomPass.compositeMaterial.uniforms.bloomFactors.value;
+  for (let i = 2; i < bloomFactors.length; i++) bloomFactors[i] *= 0.7;
+  composer.addPass(bloomPass);
   // OutputPass 读取现有 ACES 配置完成输出转换。
   composer.addPass(new OutputPass());
   composer.setSize(window.innerWidth, window.innerHeight);
 }
+const BLOOM_TINTS = {
+  dawn: [0.74, 0.87, 1.00],
+  noon: [1.00, 0.98, 0.92],
+  dusk: [1.00, 0.72, 0.46],
+  night: [0.58, 0.70, 1.00],
+};
+function applyBloomTint() {
+  if (!bloomPass || !track) return;
+  const tint = BLOOM_TINTS[track.style && track.style.time || 'noon'] || BLOOM_TINTS.noon;
+  // 直接设置 UnrealBloomPass 自带的五级 mip 染色，无需修改或重编译着色器。
+  for (const v of bloomPass.bloomTintColors) v.set(tint[0], tint[1], tint[2]);
+}
+
+// 车尾蓝白喷焰：外锥蓝色、内锥白色，普通加速只保留一小段弱气流。
+function attachNitroFlames(car) {
+  if (!POST_FX_ENABLED || !car || car.mesh.getObjectByName('nitro-flames')) return;
+  const group = new THREE.Group();
+  group.name = 'nitro-flames';
+  group.visible = false;
+  const geometry = new THREE.ConeGeometry(0.18, 1, 8, 1, true);
+  const outerMaterial = new THREE.MeshBasicMaterial({
+    color: 0x8fd4ff, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const innerMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const flames = [];
+  for (const side of [-1, 1]) {
+    for (const inner of [false, true]) {
+      const mesh = new THREE.Mesh(geometry, inner ? innerMaterial : outerMaterial);
+      mesh.rotation.z = Math.PI / 2; // 锥尖由 +Y 转向车尾 -X
+      mesh.position.set(-2.35, 0.52, side * 0.72);
+      mesh.renderOrder = 4;
+      group.add(mesh);
+      flames.push({ mesh, inner });
+    }
+  }
+  car.mesh.add(group);
+  car.mesh.userData.nitroFlames = {
+    group, outerMaterial, innerMaterial, flames,
+    phase: Math.random() * Math.PI * 2, night: null,
+  };
+}
+
+function updateNitroFlames(car, dt) {
+  if (!car) return;
+  const fx = car.mesh.userData.nitroFlames;
+  if (!fx) return;
+  const racing = state.phase === 'racing' && !car.finished;
+  const nitro = !!(racing && car.nitroActive && car.nitroBoosting);
+  const normal = !!(racing && !nitro && car.longAccel > 1.2 && Math.abs(car.groundSpeed ?? car.speed) > 3);
+  fx.group.visible = nitro || normal;
+  if (!fx.group.visible) return;
+
+  fx.phase += dt * 30;
+  const night = !!(track && track.style && track.style.time === 'night');
+  if (fx.night !== night) {
+    fx.night = night;
+    fx.outerMaterial.color.set(0x8fd4ff).multiplyScalar(night ? 1.8 : 1.15);
+    fx.innerMaterial.color.set(0xffffff).multiplyScalar(night ? 2.0 : 1.3);
+  }
+  const pulse = nitro ? 0.9 + Math.sin(fx.phase) * 0.1 : 1;
+  const length = nitro ? 1.65 * pulse : 0.48;
+  fx.outerMaterial.opacity = nitro ? 0.82 : 0.28;
+  fx.innerMaterial.opacity = nitro ? 0.90 : 0.32;
+  for (const flame of fx.flames) {
+    const flameLength = length * (flame.inner ? 0.72 : 1);
+    const width = flame.inner ? 0.52 : 1;
+    flame.mesh.scale.set(width, flameLength, width);
+    flame.mesh.position.x = -2.35 - flameLength / 2;
+  }
+}
+
+const nitroFovBlend = { p1: 0, p2: 0 };
+function updateNitroFov(cam, key, boosting, dt) {
+  const blend = THREE.MathUtils.clamp(
+    nitroFovBlend[key] + (boosting ? dt / 0.25 : -dt / 0.35), 0, 1
+  );
+  nitroFovBlend[key] = blend;
+  cam.fov = 62 + blend * 5;
+}
+
 const cam3State = {
   p1: { x: 0, y: 8, z: -15 },
   p2: { x: 0, y: 8, z: -15 },
@@ -818,6 +915,18 @@ function updateSunShadow() {
   sun.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z);
 }
 
+// 高档每帧更新阴影；中/低档按真实时间限制为 30Hz。
+// needsUpdate 会被下一趟场景 render 消费，因此分屏两个视角只生成一次阴影。
+const SHADOW_UPDATE_INTERVAL = 1 / 30;
+let shadowUpdateTimer = SHADOW_UPDATE_INTERVAL;
+function scheduleShadowUpdate(dt) {
+  shadowUpdateTimer += dt;
+  if (QTIER === 'high' || shadowUpdateTimer >= SHADOW_UPDATE_INTERVAL) {
+    renderer.shadowMap.needsUpdate = true;
+    shadowUpdateTimer = 0;
+  }
+}
+
 // 车身投影开关：高档三车都投影，中/低档只留玩家车。
 // 真实车模异步挂载，所以同步写入 userData.noShadow，由 car.js 挂模型时读取。
 function applyCarShadows() {
@@ -845,19 +954,34 @@ function refreshModelPins() {
 // ---------------- 动态分辨率 ----------------
 // 固定参数治不了不同机器：连续掉帧就下调渲染倍数，回稳后再逐步升回。
 // 只改像素数量，不改场景内容，因此物理、判定、AI 全都不受影响。
-const ADAPT = { slow: 0, fast: 0, min: 0.7, max: 1 };
+const RENDER_SCALE_STEPS = [1, 0.9, 0.8, 0.7];
+const ADAPT = { slow: 0, fast: 0, cooldown: 0, level: 0 };
 function adaptResolution(dt) {
   if (!QP.adaptive || !dt) return;
-  const fps = 1 / dt;
-  if (fps < 52) { ADAPT.fast = 0; ADAPT.slow += 1; }
-  else if (fps > 58) { ADAPT.slow = 0; ADAPT.fast += 1; }
-  else { ADAPT.slow = 0; ADAPT.fast = 0; }
-  if (ADAPT.slow >= 24 && renderScale > ADAPT.min) {
-    renderScale = Math.max(ADAPT.min, renderScale * 0.92);
+  // 菜单与暂停没有渲染负载，不参与升降档判断。
+  if (paused || UI_PHASES.includes(state.phase)) {
     ADAPT.slow = 0;
+    ADAPT.fast = 0;
+    return;
+  }
+  ADAPT.cooldown = Math.max(0, ADAPT.cooldown - dt);
+  const fps = 1 / dt;
+  // 按真实秒数累计，避免相同阈值在 30/60/120Hz 下触发速度不同。
+  if (fps < 55) { ADAPT.fast = 0; ADAPT.slow += dt; }
+  else if (fps > 58) { ADAPT.slow = 0; ADAPT.fast += dt; }
+  else { ADAPT.slow = 0; ADAPT.fast = 0; }
+  if (ADAPT.slow >= 0.7 && ADAPT.level < RENDER_SCALE_STEPS.length - 1) {
+    ADAPT.level++;
+    renderScale = RENDER_SCALE_STEPS[ADAPT.level];
+    ADAPT.slow = 0;
+    ADAPT.fast = 0;
+    // 降档后先稳住 5 秒，避免分辨率在相邻档位间快速来回跳。
+    ADAPT.cooldown = 5;
     applyViewport();
-  } else if (ADAPT.fast >= 120 && renderScale < ADAPT.max) {
-    renderScale = Math.min(ADAPT.max, renderScale * 1.04);
+  } else if (ADAPT.fast >= 10 && ADAPT.cooldown <= 0 && ADAPT.level > 0) {
+    ADAPT.level--;
+    renderScale = RENDER_SCALE_STEPS[ADAPT.level];
+    ADAPT.slow = 0;
     ADAPT.fast = 0;
     applyViewport();
   }
@@ -1052,8 +1176,9 @@ function buildTrack(def, opts) {
   def = hardenDef(def);
   track = new Track(def);
   scene.add(track.group);
-  // 主题天空 / 雾
+  // 主题天空 / 雾；换风格、换赛道与编辑器应用主题都会经过这里
   track.applyEnvironment(scene);
+  applyBloomTint();
 
   const mods = aggregateMods(save.ownedItems);
   const applyMods = (base) => ({
@@ -1135,6 +1260,8 @@ function buildTrack(def, opts) {
   // 在直道释放电量，不再让氮气条永远空着。
   rival = new Car(track, rivalSpec, false,
     state.twoPlayer ? driveModeFor(rivalBase) : 'grip', !deferModel);
+  attachNitroFlames(player);
+  attachNitroFlames(rival);
   scene.add(player.mesh, rival.mesh);
   // 真阴影：高档三车全投影；中/低档只留玩家车，省下整整一两台车模的阴影渲染
   // 真实车模是异步挂上的，所以把意愿记在 userData.noShadow 上，car.js 挂模型时读取
@@ -1404,7 +1531,7 @@ function togglePause() {
     pauseIndex = 0;
     renderPauseSelection();
     if (typeof resetExitButton === 'function') resetExitButton();
-    audio.updateEngine(0, 100, false);
+    audio.stopAll();
   } else if (state.pauseAt) {
     state.pausedMs += performance.now() - state.pauseAt;
     state.pauseAt = 0;
@@ -2970,6 +3097,11 @@ function resetRace() {
   state.finalRank = 1;
   state.playerBehind = false;
   if (nitroOverlayEl) nitroOverlayEl.classList.remove('active');
+  if (nitroOverlay2El) nitroOverlay2El.classList.remove('active');
+  nitroFovBlend.p1 = 0;
+  nitroFovBlend.p2 = 0;
+  cam3.fov = 62;
+  cam3b.fov = 62;
   if (driftRewardEl) driftRewardEl.classList.remove('show');
   if (driftReward2El) driftReward2El.classList.remove('show');
 
@@ -2998,7 +3130,11 @@ function resetRace() {
 function endRace() {
   if (state.phase === 'finished') return;
   state.phase = 'finished';
-  audio.updateEngine(0, 100, false);
+  // 冲线即整场收尾：物理已停步，氮气标记不会自己复位，
+  // 必须手动清掉，否则主循环每帧都会把氮气长音重新拉起来。
+  if (player) { player.nitroActive = false; player.nitroBoosting = false; }
+  if (rival) { rival.nitroActive = false; rival.nitroBoosting = false; }
+  audio.stopAll();
   resStarsEl.textContent = '';
   resNoteEl.textContent = '';
   resChange.textContent = state.mode === 'campaign' ? '返回闯关' : '更换赛道';
@@ -3070,6 +3206,9 @@ function finishPlayer() {
   trySaveRaceGhost(raced);
   player.finished = true;
   player.finishTime = state.time;
+  // 该系统已冲线，物理不再推进：氮气标记必须当场清掉，否则会一直拖着长音
+  player.nitroActive = false;
+  player.nitroBoosting = false;
   if (!state.twoPlayer) endRace();
   else if (rival.finished) endRace();
   else toast('P1 已冲线，等待 P2…', 2400);
@@ -3379,21 +3518,28 @@ function update(realDt) {
       cam3b.position.z += (Math.random() - 0.5) * s;
     }
   }
-  // 氮气 FOV 拉伸（明显速度感）
-  const p1Boost = !!(player && player.nitroActive && player.nitroBoosting);
-  cam3.fov += ((p1Boost ? 80 : 62) - cam3.fov) * Math.min(1, realDt * 7);
-  if (state.twoPlayer) {
-    const p2Boost = !!(rival && rival.nitroActive && rival.nitroBoosting);
-    cam3b.fov += ((p2Boost ? 80 : 62) - cam3b.fov) * Math.min(1, realDt * 7);
-  }
+  // 喷焰、FOV 与屏幕层均只读取现有氮气/加速状态，不参与物理判定。
+  // 只有起跑与比赛中才允许发声与亮屏：冲线后物理停步，氮气标记不会再被复位，
+  // 不加 phase 判定的话速度线、FOV 与氮气长音会一直留在画面上。
+  const liveRace = state.phase === 'racing' || state.phase === 'countdown';
+  updateNitroFlames(player, realDt);
+  updateNitroFlames(rival, realDt);
+  const p1Nitro = liveRace && !!(player && !player.finished && player.nitroActive && player.nitroBoosting);
+  const p2Nitro = liveRace && !!(state.twoPlayer && rival && !rival.finished && rival.nitroActive && rival.nitroBoosting);
+  updateNitroFov(cam3, 'p1', p1Nitro, realDt);
+  updateNitroFov(cam3b, 'p2', p2Nitro, realDt);
 
-  // 氮气视觉覆盖层 + 音效
-  const p1Nitro = !!(player && player.nitroActive && player.nitroBoosting);
-  if (nitroOverlayEl) nitroOverlayEl.classList.toggle('active', p1Nitro);
+  // 双人各自驱动半屏速度线；普通加速不触发屏幕层。
+  if (nitroOverlayEl) nitroOverlayEl.classList.toggle('active', POST_FX_ENABLED && p1Nitro);
+  if (nitroOverlay2El) nitroOverlay2El.classList.toggle('active', POST_FX_ENABLED && p2Nitro);
   if (player) {
     const ratio = Math.min(1, Math.abs(player.groundSpeed ?? player.speed) / player.spec.maxSpeed);
     audio.updateNitro(p1Nitro, ratio);
-    audio.updateEngine(player.groundSpeed ?? player.speed, player.spec.maxSpeed, state.phase === 'racing');
+    audio.updateEngine(
+      player.groundSpeed ?? player.speed,
+      player.spec.maxSpeed,
+      state.phase === 'racing' && !player.finished
+    );
   }
   updateSunShadow();
   drawMinimap();
@@ -3506,6 +3652,7 @@ function tick() {
   adaptResolution(realDt);
   // 车库/商店/暂停等面板已整屏遮住画面，此时不必重绘 3D（省整帧 GPU）
   if (UI_PHASES.includes(state.phase) || paused) return;
+  scheduleShadowUpdate(realDt);
   drawFrame();
 }
 
@@ -3514,7 +3661,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     if (state.phase === 'racing' && !paused) togglePause();
-    audio.updateEngine(0, 100, false);
+    audio.stopAll();
   } else if (!rafId) {
     clock.getDelta();
     tick();
@@ -3724,6 +3871,11 @@ function setQualityPref(pref) {
   renderScale = 1;
   ADAPT.slow = 0;
   ADAPT.fast = 0;
+  ADAPT.cooldown = 0;
+  ADAPT.level = 0;
+  // 切档释放旧贴图后，下一可见帧必须立即重建，不等 30Hz 周期。
+  shadowUpdateTimer = SHADOW_UPDATE_INTERVAL;
+  renderer.shadowMap.needsUpdate = true;
   applyViewport();
   applyCarShadows();
   persist();

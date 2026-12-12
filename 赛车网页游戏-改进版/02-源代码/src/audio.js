@@ -122,6 +122,23 @@ export class AudioEngine {
     setTimeout(() => { try { osc.stop(); } catch (e) { /* ignore */ } }, 450);
   }
 
+  /**
+   * 立即静音：引擎低音与氮气长音一起收尾。
+   * 冲线、暂停、切后台时调用——这些状态下主循环不再更新音量，
+   * 只靠 updateEngine 收不住仍在发声的氮气振荡器。
+   */
+  stopAll() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, now, 0.06);
+    if (this.nitroOsc) {
+      this.nitroGain.gain.setTargetAtTime(0, now, 0.04);
+      const osc = this.nitroOsc;
+      this.nitroOsc = null;
+      setTimeout(() => { try { osc.stop(); } catch (e) { /* ignore */ } }, 260);
+    }
+  }
+
   /** 每帧更新：active=是否在喷氮，speedRatio=0..1 决定音高 */
   updateNitro(active, speedRatio = 0) {
     if (!this.ctx) return;
