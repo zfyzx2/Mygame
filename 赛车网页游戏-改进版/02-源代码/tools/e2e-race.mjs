@@ -162,7 +162,9 @@ try {
   check('按住 W 后速度 > 0', speed > 1, `速度 ${Number(speed).toFixed(2)} m/s`);
 
   console.log('\n=== 暂停期间计时补偿 ===');
-  const TIME_ONLY = `new Promise((res) => requestAnimationFrame(() => res(window.__race.state.time)))`;
+  // 读真实时钟而不是 state.time：后者是主循环每帧写入的缓存，软件渲染下一帧长达
+  // 0.8~1.6s，缓存值天然滞后一帧，会被误判成"暂停期间还在计时"。
+  const TIME_ONLY = `new Promise((res) => requestAnimationFrame(() => res(window.__race.raceClock())))`;
   const beforePause = await evalJs(TIME_ONLY);
   await key('keyDown', 'Escape', 27);
   await key('keyUp', 'Escape', 27);

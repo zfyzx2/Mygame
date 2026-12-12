@@ -4400,6 +4400,10 @@ if (new URLSearchParams(location.search).has('debug')) {
     get ai() { return ai; },
     get track() { return track; },
     get paused() { return paused; },
+    // 真实比赛时钟（已扣掉暂停时长）。测试要判断"暂停有没有让计时偷偷前进"，
+    // 必须读它；state.time 是每帧写入的缓存，低帧率下会滞后近一整帧，
+    // 把这一帧的滞后误判成"暂停期间在计时"。
+    raceClock,
     // 供自动化测试在页面内直接驱动物理与切换赛道，不依赖渲染帧
     buildTrack: (def) => { buildTrack(def); resetRace(); },
     resetRace,

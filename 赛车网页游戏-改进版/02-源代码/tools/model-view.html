@@ -20,6 +20,21 @@ import { buildCarModel } from '../src/car.js';
 const carId = new URLSearchParams(location.search).get('car') || 'laferrari';
 const car = carById(carId);
 
+// 真实车模走 loadModelScript：需要 __MODEL_FILES 清单和 __MODEL_BASE 目录。
+// 这两个全局量平时由构建产物注入，源码页面没有，必须自己从 dist/models/manifest.json 补上，
+// 否则 attachRealModel 静默失败，截出来的永远是盒子车。
+// file:// 下 fetch 会被拦，所以用同步 XHR。
+try {
+  const xhr = new XMLHttpRequest();
+  xhr.open('GET', '../dist/models/manifest.json', false);
+  xhr.send();
+  const mf = JSON.parse(xhr.responseText);
+  globalThis.__MODEL_FILES = mf.files || {};
+  globalThis.__MODEL_BASE = '../dist/models/';
+} catch (e) {
+  console.warn('读不到 dist/models/manifest.json，本次只截程序化车模', e);
+}
+
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -41,7 +56,7 @@ ground.rotation.x = -Math.PI / 2;
 ground.position.y = -0.001;
 scene.add(ground);
 
-const model = buildCarModel(car.color, car.accent, car.type, car.id, car.variant);
+const model = buildCarModel(car.color, car.accent, car.type, car.id, car.variant, true);
 scene.add(model);
 
 const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 200);
@@ -90,7 +105,18 @@ window.__mv = {
 };
 
 setView('front34');
-window.__mvReady = true;
+// 真实车模是异步挂载的：__mvReady 必须等到 real-model 节点出现，
+// 否则截图截到的是尚未隐藏的盒子车，评估结论全是错的。
+const t0 = Date.now();
+(function waitReal() {
+  if (model.getObjectByName('real-model') || Date.now() - t0 > 30000) {
+    setView('front34');
+    window.__mvReal = !!model.getObjectByName('real-model');
+    window.__mvReady = true;
+    return;
+  }
+  requestAnimationFrame(waitReal);
+})();
 </script>
 </body>
 </html>

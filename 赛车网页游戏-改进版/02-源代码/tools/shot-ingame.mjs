@@ -63,6 +63,15 @@ try {
   await send('Runtime.enable'); await send('Page.enable');
   await sleep(3500);
 
+  // SwiftShader 软件渲染下首屏初始化较慢，__race 出口与车库列表挂载时机不固定。
+  // 轮询等待就绪（每 300ms 一次，最多约 30s），避免读 CARS 时 undefined。
+  let ready = false;
+  for (let i = 0; i < 100 && !ready; i++) {
+    try { ready = await ev(`!!(window.__race && window.__race.CARS && document.querySelector('#car-list .car-item'))`); } catch {}
+    if (!ready) await sleep(300);
+  }
+  if (!ready) throw new Error('等待 window.__race.CARS 与车库列表就绪超时');
+
   // 选中目标车（车库卡片），并把 3D 预览放大截图
   const idx = await ev(`(() => {
     const i = window.__race.CARS.findIndex((c) => c.id === ${JSON.stringify(CARID)});
@@ -80,10 +89,10 @@ try {
   await shot(`race-start-${CARID}`);
 
   await key('keyDown', 'KeyW', 87);
-  await sleep(2200);
+  await sleep(4000);
   await shot(`race-run-${CARID}`);
   await key('keyDown', 'KeyD', 68);
-  await sleep(1200);
+  await sleep(1500);
   await shot(`race-turn-${CARID}`);
   await key('keyUp', 'KeyD', 68);
   await key('keyUp', 'KeyW', 87);
