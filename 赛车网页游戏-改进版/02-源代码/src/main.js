@@ -1,17 +1,21 @@
 ﻿﻿import * as THREE from 'three';
-import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=51';
-import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } from './car.js?v=51';
-import { AIController } from './ai.js?v=51';
-import { CARS, radarSvg } from './cars.js?v=51';
-import { DriftEffects } from './skid.js?v=51';
-import { resolveTheme } from './scenery.js?v=51';
-import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES, styleById, LOOK_THEMES, LOOK_ENVS, LOOK_LANDMARKS, composeLook } from './styles.js?v=51';
-import { TrackEditor } from './editor.js?v=51';
-import { generateTracks } from './generated.js?v=51';
-import { SHOP_ITEMS, aggregateMods } from './shop.js?v=51';
-import { AudioEngine } from './audio.js?v=51';
-import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=51';
-import { detectGpuName, classifyGpu, resolveTier, tierProfile } from './quality.js?v=51';
+import { EffectComposer } from '../vendor/EffectComposer.js';
+import { RenderPass } from '../vendor/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/UnrealBloomPass.js';
+import { OutputPass } from '../vendor/OutputPass.js';
+import { Track, TRACK_DEFS, trackPreview, trackSummary, measureTrack, hardenDef } from './track.js?v=52';
+import { Car, buildCarModel, CAR_SPEC, CAR_TYPES, silhouetteSvg, loadModelForTest, setModelPins, realModelCacheStats } from './car.js?v=52';
+import { AIController } from './ai.js?v=52';
+import { CARS, radarSvg } from './cars.js?v=52';
+import { DriftEffects } from './skid.js?v=52';
+import { resolveTheme } from './scenery.js?v=52';
+import { styleForTrack, stableTrackKey, nextStyleAfter, STYLES, STYLE_SERIES, styleById, LOOK_THEMES, LOOK_ENVS, LOOK_LANDMARKS, composeLook } from './styles.js?v=52';
+import { TrackEditor } from './editor.js?v=52';
+import { generateTracks } from './generated.js?v=52';
+import { SHOP_ITEMS, aggregateMods } from './shop.js?v=52';
+import { AudioEngine } from './audio.js?v=52';
+import { GhostRecorder, GhostPlayer, makeGhostMesh, ghostKeyForDef, getGhostRecord, saveGhostRecord, raceKeyForDef, getRaceRecord, saveRaceRecord } from './ghost.js?v=52';
+import { detectGpuName, classifyGpu, resolveTier, tierProfile } from './quality.js?v=52';
 
 // ---------------- DOM ----------------
 const host = document.getElementById('canvas-host');
@@ -431,6 +435,8 @@ const TOUCH_UI = typeof location !== 'undefined' && new URLSearchParams(location
   || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0
     && (window.innerWidth <= 1180
       || (!!window.matchMedia && window.matchMedia('(pointer: coarse)').matches)));
+// 后处理总开关：触屏与显式低画质不创建 composer，直接走原始渲染路径。
+const BLOOM_ENABLED = !TOUCH_UI && new URLSearchParams(location.search).get('quality') !== 'low';
 // ---------------- 画质分级 ----------------
 // 判据是 WebGL 报出来的 GPU 名，不是"开发者这台机器"：独显打开仍是高画质，
 // 核显/移动端自动降档。手动优先级：URL ?quality= > 存档设置 > 自动探测。
@@ -628,6 +634,10 @@ function syncTouchControls() {
 
 // ---------------- three.js ----------------
 const renderer = new THREE.WebGLRenderer({ antialias: QP.msaa, powerPreference: 'high-performance' });
+// composer 一帧包含多个 render pass，关闭自动重置后在 drawFrame 开始时统一统计整帧。
+renderer.info.autoReset = false;
+// 单人 3D 后处理管线；场景与相机就绪后再创建，applyViewport 初次调用时允许为空。
+let composer = null;
 // 动态分辨率倍数：掉帧时自动下调，回稳后回升（只动像素，不影响物理与判定）
 let renderScale = 1;
 // 按"像素预算"算倍数，而不是按 DPR 倍数：1080p 下 DPR=2 是 830 万像素，核显吃不下
@@ -640,6 +650,11 @@ function pixelRatioFor(w, h) {
 function applyViewport() {
   renderer.setPixelRatio(pixelRatioFor(window.innerWidth, window.innerHeight));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // 窗口缩放、动态分辨率与切画质都走这里，同步后处理尺寸避免拉伸模糊。
+  if (composer) {
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(window.innerWidth, window.innerHeight);
+  }
 }
 applyViewport();
 // ACES 色调映射：统一高光压缩与暗部层次，为后续 PMREM 环境贴图打底
@@ -725,6 +740,19 @@ scene.environment = studioEnvFor(renderer);
 // 3D 跟车相机：唯一视角。P2 分屏用独立的 cam3b，避免两套相机状态互相干扰
 const cam3 = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
 const cam3b = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1800);
+if (BLOOM_ENABLED) {
+  composer = new EffectComposer(renderer);
+  composer.setPixelRatio(renderer.getPixelRatio());
+  composer.addPass(new RenderPass(scene, cam3));
+  // 半分辨率辉光：只让车灯、霓虹与高光柔和溢出，避免路面和车身整体发糊。
+  composer.addPass(new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2),
+    0.28, 0.4, 1.4
+  ));
+  // OutputPass 读取现有 ACES 配置完成输出转换。
+  composer.addPass(new OutputPass());
+  composer.setSize(window.innerWidth, window.innerHeight);
+}
 const cam3State = {
   p1: { x: 0, y: 8, z: -15 },
   p2: { x: 0, y: 8, z: -15 },
@@ -3374,9 +3402,12 @@ function update(realDt) {
 
 // 渲染尺寸 / FOV 追踪：仅在真的变化时重算投影矩阵（原版每帧无条件算）
 const renderMemo = { w: 0, h: 0, split: false, fovA: -1, fovB: -1 };
+// 缓存完整一帧的场景统计，避免 HUD 读到 composer 最后一个全屏 pass 的数据。
+let frameCalls = 0, frameTris = 0;
 let rafId = 0;
 
 function drawFrame() {
+  renderer.info.reset();
   const w = window.innerWidth;
   const h = window.innerHeight;
   const split = state.twoPlayer && (state.phase === 'countdown' || state.phase === 'racing' || state.phase === 'finished');
@@ -3420,9 +3451,22 @@ function drawFrame() {
     renderer.render(scene, p2Cam);
     renderer.setScissorTest(false);
     renderer.setViewport(0, 0, w, h);
+    // 直出分屏保留两个视角的累计统计，不做扣减。
+    frameCalls = renderer.info.render.calls;
+    frameTris = renderer.info.render.triangles;
   } else {
     renderer.setViewport(0, 0, w, h);
-    renderer.render(scene, p1Cam);
+    // 只有单人 3D 走 composer；分屏保持原 scissor 路径，避免全屏 pass 覆盖上下画面。
+    if (composer) {
+      composer.render();
+      // 扣除 OutputPass 的一个全屏四边形，保留场景本身的统计。
+      frameCalls = renderer.info.render.calls - 1;
+      frameTris = renderer.info.render.triangles - 2;
+    } else {
+      renderer.render(scene, p1Cam);
+      frameCalls = renderer.info.render.calls;
+      frameTris = renderer.info.render.triangles;
+    }
   }
 }
 
@@ -3441,8 +3485,8 @@ function updatePerfPanel(dt) {
   perfFpsEl.textContent = fps.toFixed(0);
   perfRowFpsEl.classList.toggle('warn', fps < 45);
   perfFtimeEl.textContent = ms.toFixed(1) + ' ms';
-  perfCallsEl.textContent = String(info.render.calls);
-  perfTrisEl.textContent = info.render.triangles.toLocaleString();
+  perfCallsEl.textContent = String(frameCalls);
+  perfTrisEl.textContent = frameTris.toLocaleString();
   perfResEl.textContent = info.memory.geometries + 'G · ' + info.memory.textures + 'T';
   if (player) {
     const util = player.tireUtil || 0;
