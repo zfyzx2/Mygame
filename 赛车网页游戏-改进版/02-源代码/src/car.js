@@ -8,6 +8,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 const REAL_MODEL_IDS = new Set([
   'jesko', 'laferrari', 'fxxk', 'bolide', 'valkyrie', 'sf90xx',
   'gt3rs', 'u9x', 'huayrarevo', 'jeskoabsolut', 'essenza',
+  'sf90', 'sto', 'chiron',
 ]);
 const realModelPromises = {};  // 按 id 各存一份 Promise，不同车型互不复用
 const realModelCache = {};     // 解析成功后的场景缓存
